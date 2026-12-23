@@ -72,7 +72,9 @@ The ten spines make one picture on the shelf.
   a short label is near its page number. The measure is the widest line of
   the list (label, space, page number). It is not less than 62% of the text
   width and not more than the text width. A label that is too wide for the
-  text width continues on a second line with an indent.
+  text width continues on a second line with an indent. The class finds the
+  measure for each volume. Each of the ten Worm volumes gets the least
+  measure (195 pt), so the ten lists are equal.
 - A list that is too long for page v continues on page vi. The break is
   between two arcs, where the two pages are most equal. When no break between
   two arcs fits, the two pages fill in sequence. The first two chapters of an
