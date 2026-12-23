@@ -764,7 +764,8 @@ def jacket_tex(geo: Geometry, text: JacketText, colors: dict[str, RGB],
                f"height={geo.height:.3f}bp]{{{art_name}}}}};")
     guide_lines = ""
     if guides:
-        marks = ["\\begin{scope}[magenta,line width=0.4bp]"]
+        # 1 bp wide: a thinner line loses its color in a picture at screen size
+        marks = ["\\begin{scope}[magenta,line width=1bp]"]
         for x in (geo.back_flap[0], geo.back[0], geo.spine[0], geo.spine[1], geo.front[1],
                   geo.front_flap[1]):
             marks.append(f"\\draw ({x:.2f},0) -- ({x:.2f},{geo.height:.2f});")

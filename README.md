@@ -49,7 +49,8 @@ This project has no connection to the author.
 
 A series is a file in `series/`: `worm` (ten volumes), `demo` (a public-domain
 novel in three volumes) and `fixture` (a synthetic serial of random words).
-All pictures of pages in this repository come from `demo` and `fixture`.
+All pictures of pages in this repository come from `demo` and `fixture`. The
+pictures of jackets show the Worm set.
 
 ## The ten volumes
 
@@ -153,10 +154,11 @@ This is the jacket of the first Worm volume, flat, at the spine width of its
 
 ![The jacket of volume I](docs/jacket-flat-print.png)
 
-This is the jacket of the second demonstration volume, with the lines of
-Lulu's template drawn on it:
+This is the same jacket with the lines of Lulu's template drawn on it. The
+magenta lines are the trim lines and the folds, and each box of cyan dashes is
+a live area:
 
-![A jacket with guides](docs/jacket-guides.png)
+![The jacket of volume I with the lines of the template](docs/jacket-guides-print.png)
 
 ## Checks
 
