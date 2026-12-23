@@ -35,29 +35,29 @@ def test_interiors_pass_their_checks(built):
     assert volumes["2"]["range"] == "Arcs 4\u2013Epilogue"
 
 
-def test_contents_columns_follow_the_widest_label(built):
-    """Parts with short labels get three columns. The part with the long
-    label gets two, and its long entry stays in one column."""
+def test_contents_list_has_one_line_for_each_chapter(built):
+    """The built volume has its contents in one column: each chapter label
+    starts a line of its own, and the long label stays on one line. The
+    cases of the list (two pages, columns) are in test_contents.py."""
     log = (ROOT / "build/fixture/vol-01/vol.log").read_text(encoding="utf-8", errors="replace")
-    columns = [int(n) for n in re.findall(r"serialbook: contents part in (\d+) columns", log)]
-    last_run = columns[-3:]                 # the last LuaLaTeX run, three parts
-    assert sorted(last_run) == [2, 3, 3], columns
+    plans = re.findall(r"contents in one column, measure\s*([\d.]+)pt,\s*(\d+)\s*units",
+                       log.replace("\n", ""))
+    assert plans and plans[-1][1] == "3", plans
+    assert 195.3 < float(plans[-1][0]) < 315.0          # the long label makes it wider
     boxes = subprocess.run(["pdftotext", "-bbox", "-f", "5", "-l", "5",
                             str(ROOT / "build/fixture/fixture-vol-01.pdf"), "-"],
                            capture_output=True, text=True, check=True).stdout
-    found = {}
-    for m in re.finditer(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" '
-                         r'yMax="([\d.]+)">([^<]*)</word>', boxes):
-        word = m.group(5).strip("()")
-        if word in ("Zebra", "Quartz", "Meadow", "Lantern", "Bonus"):
-            found[word] = tuple(float(m.group(i)) for i in range(1, 5))
-    assert len(found) == 5, found
-    left = min(box[0] for box in found.values())
-    right = max(box[2] for box in found.values())
-    top = min(box[1] for box in found.values())
-    bottom = max(box[3] for box in found.values())
-    assert right - left < 151.0             # one of two columns of a 315 pt type area
-    assert bottom - top < 32.0              # two lines, one below the other
+    words = [(float(m.group(1)), float(m.group(2)), m.group(3))
+             for m in re.finditer(r'<word xMin="([\d.]+)" yMin="[\d.]+" xMax="[\d.]+" '
+                                  r'yMax="([\d.]+)">([^<]*)</word>', boxes)]
+    labels = [w for w in words if re.fullmatch(r"\d\.\d", w[2]) or w[2] == "Interlude"]
+    assert len(labels) == 15                             # 14 chapters and one interlude
+    assert len({round(w[1]) for w in labels}) == 15      # each one on its own line
+    assert max(w[0] for w in labels) - min(w[0] for w in labels) < 0.5
+    long_label = [w for w in words if w[2].strip("()") in
+                  ("Zebra", "Quartz", "Meadow", "Lantern", "Bonus")]
+    assert len(long_label) == 5
+    assert len({round(w[1]) for w in long_label}) == 1   # one line
 
 
 def test_text_check_passes(built):

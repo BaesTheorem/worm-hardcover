@@ -22,7 +22,7 @@
 \ifdefined\serialbl \let\serial@bl\serialbl \fi
 \ifdefined\seriallines \let\serial@lines\seriallines \fi
 \providecommand*\serialparstyle{indent}   % or: block
-\providecommand*\serialtoccolumns{3}
+\providecommand*\serialtoccolumns{1}
 
 \newcommand*\serial@fs[3]{% #1 size command, #2 size factor, #3 leading factor
   \@setfontsize#1{\fpeval{round(#2*\serial@pt,2)}}{\fpeval{round(#3*\serial@bl,2)}}}
@@ -179,39 +179,200 @@
   \pagenumbering{arabic}\pagestyle{serial}}
 \newwrite\serial@frontfile
 
-\newcommand\tocpart[3]{% label, title, page
-  \par\addvspace{0.9\baselineskip}\needspace{3\baselineskip}%
-  \noindent\ifblank{#1}{}{{\small\serialcaps{#1}}\ifblank{#2}{}{\enspace\textperiodcentered\enspace}}%
-  {\itshape #2}\hfill{\seriallining #3}\par
-  \vskip 0.25\baselineskip}
-% One chapter of the contents. A label that is too long for its column goes to
+% ------------------------------------------------------------------ contents
+% The list names each part on one line and each chapter on one line below it.
+% \serialtoccolumns is 1 (one chapter on each line, the default) or the
+% number of columns for the chapters of a part.
+%
+% One column: the list has a measure of its own in the middle of the text
+% block, so that a short label is not far from its page number. The measure
+% is the widest line of the list (label, space, page number). It is not less
+% than \serialtocmin of the text width and not more than the text width.
+% A list that is too long for its first page breaks between two parts. The
+% class takes the break that makes the two pages most equal. When no break
+% between two parts fits, the pages fill in sequence.
+\providecommand*\serialtocmin{0.62}
+\newdimen\serial@tocinset      % space on each side of the list
+\newdimen\serial@tocwide       % widest chapter label of the open unit
+\newdimen\serial@tocwidest     % widest chapter label of the list
+\newdimen\serial@tocheadwide   % widest part line without its page number
+\newdimen\serial@tocsink       % space above the head of the list
+\newdimen\serial@tocA
+\newdimen\serial@tocB
+\newdimen\serial@tocbest
+\newcount\serial@toccols
+\newcount\serial@tocn          % units of the list: a part with its chapters
+\newcount\serial@tocunitn      % chapters of the open unit
+\newcount\serial@tocleft       % chapters of a unit that are not set yet
+\newcount\serial@tocbreak      % the unit that starts the second page, or 0
+\newcount\serial@toci
+\newcount\serial@tocj
+\newcount\serial@tock
+\newcommand\serial@tocunit{}
+\newcommand\serial@tocunithead{}
+
+% In one column a page of the list breaks at a penalty only. The glue of
+% \needspace gives a break a low cost when the page is not full, and TeX
+% then stops a page at its last part line and does not fill it. The columns
+% keep \needspace, because a column block cannot hold its part line.
+\newcommand\serial@tocneed{}
+\newcommand\serial@tocpart[3]{% label, title, page
+  \par\addvspace{0.9\baselineskip}\serial@tocneed
+  {\leftskip\serial@tocinset\rightskip\serial@tocinset
+   \noindent\strut
+   \ifblank{#1}{}{{\small\serialcaps{#1}}\ifblank{#2}{}{\enspace\textperiodcentered\enspace}}%
+   {\itshape #2}\hfill{\seriallining #3}\par}%
+  \nobreak\vskip 0.25\baselineskip}
+% One chapter of the contents. A label that is too long for its line goes to
 % a second line with an indent. The lines are not justified, a label has no
-% hyphens, and the lines of one entry stay in one column.
-\newcommand\tocchap[2]{% title, page
-  {\small\leftskip 1em\rightskip 2.2em plus 1fil\relax\parfillskip -\rightskip
+% hyphens, and the lines of one entry stay together. The first two chapters of
+% a part stay with its part line, and the last two chapters stay together.
+\newcommand\serial@tocchap[2]{% title, page
+  {\small\leftskip\dimexpr\serial@tocinset+1em\relax
+   \rightskip\dimexpr\serial@tocinset+2.2em\relax plus 1fil\relax
+   \parfillskip -2.2em plus -1fil\relax
    \hyphenpenalty\@M\exhyphenpenalty\@M\interlinepenalty\@M
-   \noindent\hskip-1em\ignorespaces #1\nobreak\hfill
-   \hbox to 2.2em{\hfil\seriallining #2}\par}}
-\newcommand\serial@contents{%
-  \null\vskip 4\baselineskip
+   \noindent\hskip-1em\strut\ignorespaces #1\nobreak\hfill
+   \hbox to 2.2em{\hfil\seriallining #2}\par}%
+  \global\advance\serial@tocleft\m@ne
+  \ifnum\serial@tocleft=\@ne \nobreak
+  \else\ifnum\serial@tocleft=\numexpr\serial@tocunitn-1\relax \nobreak\fi\fi}
+
+% The contents file calls \tocpart and \tocchap. They do not set type: they
+% collect the list as units, and \serial@contents sets the units.
+\newcommand\tocpart[3]{%
+  \serial@closeunit
+  \settowidth\@tempdima{{\small\serialcaps{#1}}\enspace\textperiodcentered
+    \enspace{\itshape #2}}%
+  \ifdim\@tempdima>\serial@tocheadwide \global\serial@tocheadwide\@tempdima\fi
+  \gdef\serial@tocunithead{\serial@tocpart{#1}{#2}{#3}}}
+\newcommand\tocchap[2]{%
+  \settowidth\@tempdima{\small #1}%
+  \ifdim\@tempdima>\serial@tocwide \global\serial@tocwide\@tempdima\fi
+  \global\advance\serial@tocunitn\@ne
+  \g@addto@macro\serial@tocunit{\serial@tocchap{#1}{#2}}}
+\newcommand\serial@closeunit{%
+  \@tempswafalse
+  \ifx\serial@tocunit\@empty\else\@tempswatrue\fi
+  \ifx\serial@tocunithead\@empty\else\@tempswatrue\fi
+  \if@tempswa
+    \global\advance\serial@tocn\@ne
+    \global\expandafter\let\csname serial@unit@\the\serial@tocn\endcsname\serial@tocunit
+    \global\expandafter\let\csname serial@unithead@\the\serial@tocn\endcsname
+      \serial@tocunithead
+    \expandafter\xdef\csname serial@unitn@\the\serial@tocn\endcsname{\the\serial@tocunitn}%
+    \expandafter\xdef\csname serial@unitw@\the\serial@tocn\endcsname{\the\serial@tocwide}%
+    \ifdim\serial@tocwide>\serial@tocwidest \global\serial@tocwidest\serial@tocwide\fi
+    \global\let\serial@tocunit\@empty
+    \global\let\serial@tocunithead\@empty
+    \global\serial@tocunitn\z@
+    \global\serial@tocwide\z@
+  \fi}
+
+\newcommand\serial@tochead{% the space above is \serial@tocsink
+  \null\vskip\serial@tocsink
   {\centering\small\serialcaps{Contents}\par}
-  \vskip 1.6\baselineskip
-  % The file is read here without \@starttoc. \@starttoc reads it in a group
-  % of its own, and that group would end before the last columns do.
+  \vskip 1.6\baselineskip}
+\newcommand\serial@contents{%
+  % The file is read here without \@starttoc, which reads it in a group of
+  % its own.
   \begingroup\parindent\z@\raggedbottom\makeatletter
-  \@input{\jobname.toc}\serial@flushtoc
+  \@input{\jobname.toc}\serial@closeunit
+  \ifnum\serialtoccolumns>\@ne \serial@contentscolumns \else \serial@contentsone \fi
   \if@filesw
     \newwrite\tf@toc
     \immediate\openout\tf@toc\jobname.toc\relax
   \fi
   \endgroup}
-% The chapters of one part run in columns. The class keeps the entries of a
-% part until the part ends, and measures the widest label. Then it sets them
-% in \serialtoccolumns columns, or in a smaller number of columns (not less
-% than two) when the widest label does not fit on one line of a column.
-\newdimen\serial@tocwide
-\newcount\serial@toccols
-\newcommand\serial@tocpending{}
+
+% ---- one column
+% The distance from the first baseline of a unit to its last baseline. Each
+% line of the list has a strut, thus the box that holds the unit is that
+% distance, the height of a strut and the space of 0.9 lines above a unit.
+\newcommand\serial@measureunit[1]{%
+  \setbox\z@\vbox{\hsize\textwidth
+    \hrule\@height\z@\nobreak\vskip 0.9\baselineskip
+    \csname serial@unithead@#1\endcsname\csname serial@unit@#1\endcsname}%
+  \expandafter\xdef\csname serial@unitd@#1\endcsname{%
+    \the\dimexpr\ht\z@-0.9\baselineskip-\ht\strutbox\relax}}
+% \dimen@ becomes the distance from the first baseline to the last baseline
+% of the units #1 to #2. Two units are 1.9 lines apart.
+\newcommand\serial@span[2]{%
+  \dimen@\z@ \serial@tocj=#1\relax
+  \@whilenum\serial@tocj<\numexpr#2+1\relax\do{%
+    \advance\dimen@\csname serial@unitd@\the\serial@tocj\endcsname\relax
+    \ifnum\serial@tocj>#1\relax \advance\dimen@ 1.9\baselineskip \fi
+    \advance\serial@tocj\@ne}}
+% Room on a page, as the distance from the first baseline of the list to its
+% last baseline. The last baseline of a page is (lines - 1) lines below the
+% first one. The depth of the last line (0.3 line) counts, because glue
+% follows it, and 0.1 line stays free. On the first page the head takes 3.6
+% lines and the space above it: 4 lines, or as little as 2 lines when that
+% lets the list fit.
+\newcommand\serial@roomnext{\dimexpr\serial@lines\baselineskip-1.4\baselineskip\relax}
+\newcommand\serial@roomfirst{\dimexpr\serial@lines\baselineskip-7.0\baselineskip\relax}
+\newcommand\serial@sinkfor[1]{% the space above the head for a first page of #1
+  \serial@tocsink=\dimexpr\serial@lines\baselineskip-5.0\baselineskip-#1\relax
+  \ifdim\serial@tocsink>4\baselineskip \serial@tocsink=4\baselineskip \fi}
+\newcommand\serial@plan{%
+  \serial@tocbreak\z@ \serial@tocsink=4\baselineskip
+  \ifnum\serial@tocn>\z@
+    \serial@span{1}{\the\serial@tocn}\serial@tocA\dimen@
+    \ifdim\serial@tocA>\serial@roomfirst
+      \serial@tocbest\maxdimen
+      \serial@tock\@ne
+      \@whilenum\serial@tock<\serial@tocn\do{%
+        \serial@span{1}{\the\serial@tock}\serial@tocA\dimen@
+        \serial@span{\numexpr\serial@tock+1\relax}{\the\serial@tocn}\serial@tocB\dimen@
+        \ifdim\serial@tocA>\serial@roomfirst\else
+          \ifdim\serial@tocB>\serial@roomnext\else
+            \dimen@=\dimexpr\serial@tocA-\serial@tocB\relax
+            \ifdim\dimen@<\z@ \dimen@-\dimen@ \fi
+            \ifdim\dimen@>\serial@tocbest\else
+              \serial@tocbest\dimen@
+              \serial@tocbreak=\numexpr\serial@tock+1\relax
+              \serial@sinkfor{\serial@tocA}%
+            \fi
+          \fi
+        \fi
+        \advance\serial@tock\@ne}%
+      \ifnum\serial@tocbreak=\z@ \serial@tocsink=2\baselineskip \fi
+    \else
+      \serial@sinkfor{\serial@tocA}%
+    \fi
+  \fi}
+\newcommand\serial@contentsone{%
+  \begingroup\small
+    \@tempdima=\dimexpr\serial@tocwidest+3.7em\relax
+    \@tempdimb=\dimexpr\serial@tocheadwide+3.7em\relax
+    \ifdim\@tempdimb>\@tempdima \@tempdima\@tempdimb \fi
+    \@tempdimb=\serialtocmin\textwidth
+    \ifdim\@tempdimb>\@tempdima \@tempdima\@tempdimb \fi
+    \ifdim\@tempdima>\textwidth \@tempdima\textwidth \fi
+    \global\serial@tocinset=\dimexpr(\textwidth-\@tempdima)/2\relax
+  \endgroup
+  \serial@toci\z@
+  \@whilenum\serial@toci<\serial@tocn\do{%
+    \advance\serial@toci\@ne
+    \serial@measureunit{\the\serial@toci}}%
+  \serial@plan
+  \wlog{serialbook: contents in one column, measure
+    \the\dimexpr\textwidth-2\serial@tocinset\relax, \the\serial@tocn\space units,
+    second page from unit \the\serial@tocbreak, space above the head \the\serial@tocsink}%
+  \serial@tochead
+  \serial@toci\z@
+  \@whilenum\serial@toci<\serial@tocn\do{%
+    \advance\serial@toci\@ne
+    \ifnum\serial@toci=\serial@tocbreak \clearpage \fi
+    \global\serial@tocunitn=\csname serial@unitn@\the\serial@toci\endcsname\relax
+    \global\serial@tocleft\serial@tocunitn
+    \csname serial@unithead@\the\serial@toci\endcsname
+    \csname serial@unit@\the\serial@toci\endcsname}}
+
+% ---- columns
+% The chapters of a part run in \serialtoccolumns columns, or in a smaller
+% number of columns (not less than two) when the widest label of the part
+% does not fit on one line of a column.
 \newcommand\serial@pickcols{%
   \serial@toccols=\serialtoccolumns\relax
   \begingroup\small\xdef\serial@tocroom{\the\dimexpr 3em\relax}\endgroup
@@ -225,28 +386,26 @@
       \expandafter\expandafter\expandafter\serial@trycols
     \fi
   \fi}
-\newcommand\serial@flushtoc{%
-  \ifx\serial@tocpending\@empty\else
+\newcommand\serial@contentscolumns{%
+  \global\serial@tocinset\z@ \serial@tocsink=4\baselineskip
+  \def\serial@tocneed{\needspace{3.5\baselineskip}}%
+  \global\serial@tocunitn\z@ \global\serial@tocleft=100000
+  \serial@tochead
+  \serial@toci\z@
+  \@whilenum\serial@toci<\serial@tocn\do{%
+    \advance\serial@toci\@ne
+    \csname serial@unithead@\the\serial@toci\endcsname
+    \serial@tocwide=\csname serial@unitw@\the\serial@toci\endcsname\relax
     \serial@pickcols
     \wlog{serialbook: contents part in \the\serial@toccols\space columns,
       widest label \the\serial@tocwide}%
-    \ifnum\serial@toccols>1
+    \ifnum\serial@toccols>\@ne
       \begin{multicols}{\the\serial@toccols}\raggedcolumns
-      \serial@tocpending
+      \csname serial@unit@\the\serial@toci\endcsname
       \end{multicols}%
     \else
-      \serial@tocpending
-    \fi
-    \global\let\serial@tocpending\@empty
-    \global\serial@tocwide\z@
-  \fi}
-\let\serial@tocpart\tocpart
-\let\serial@tocchap\tocchap
-\renewcommand\tocpart[3]{\serial@flushtoc\serial@tocpart{#1}{#2}{#3}}
-\renewcommand\tocchap[2]{%
-  \settowidth\@tempdima{\small #1}%
-  \ifdim\@tempdima>\serial@tocwide \global\serial@tocwide\@tempdima\fi
-  \g@addto@macro\serial@tocpending{\serial@tocchap{#1}{#2}}}
+      \csname serial@unit@\the\serial@toci\endcsname
+    \fi}}
 \setlength{\columnsep}{14pt}
 \setlength{\multicolsep}{0pt}
 

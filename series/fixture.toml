@@ -10,9 +10,6 @@ volume_title_rule = "first-part"
 expect_parts = ["Kindling", "Undertow", "Lattice", "Threshold", "Ballast", "Afterglow"]
 notice = ["A test book. The prose is random words."]
 
-[layout]
-toc_columns = 3
-
 [[volume]]
 parts = [1, 3]
 

@@ -10,7 +10,7 @@ from .latex import Converter, Report, tex_escape
 from .series import Series, Volume, cut, parts_range_text, volume_title
 
 DEFAULT_LAYOUT = {"size": 11.5, "leading": 14.5, "lines": 36,
-                  "paragraphs": "indent", "toc_columns": 3}
+                  "paragraphs": "indent", "toc_columns": 1}
 
 
 def source_words(body: dom.Node, drop_types: set[str]) -> int:

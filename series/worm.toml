@@ -42,7 +42,7 @@ size = 11.5
 leading = 14.5
 lines = 36
 paragraphs = "indent"
-toc_columns = 3
+toc_columns = 1
 
 [[volume]]
 parts = [1, 5]
