@@ -50,7 +50,7 @@ The ten spines make one picture on the shelf.
 | ii | The volumes of the set, with this volume marked |
 | iii | Title page: series, volume numeral, volume title, range of arcs, author |
 | iv | Notice: where the text comes from, who owns it, what this copy is |
-| v | Contents: one line for each arc, with its chapters in columns |
+| v | Contents: one line for each arc and one line for each chapter |
 | 1 | First arc divider. Arabic page numbers start here |
 | last | Colophon: the next volume, the typeface, the tools |
 
@@ -65,10 +65,23 @@ The ten spines make one picture on the shelf.
   stays as it is.
 - Running heads: series title and volume numeral on the left page, arc and
   chapter on the right page.
-- The contents list sets the chapters of an arc in three columns. When a
-  chapter label is too wide for one line of a column, that arc gets two
-  columns. If a label is too wide for that column also, the label continues
-  on a second line with an indent. The two lines stay in one column.
+- The contents list has one line for each arc and one line for each chapter,
+  in one column. The first build of the Worm set had the chapters in three
+  columns. The pick, made on 2026-12-23, is one column.
+- The list has a measure of its own in the middle of the text block, so that
+  a short label is near its page number. The measure is the widest line of
+  the list (label, space, page number). It is not less than 62% of the text
+  width and not more than the text width. A label that is too wide for the
+  text width continues on a second line with an indent.
+- A list that is too long for page v continues on page vi. The break is
+  between two arcs, where the two pages are most equal. When no break between
+  two arcs fits, the two pages fill in sequence. The first two chapters of an
+  arc stay with the line of the arc, and its last two chapters stay together.
+- The head of the list is 4 lines down. When a list is as much as 2 lines too
+  long for its page, the head moves up and the list stays on that page.
+- `toc_columns = 3` in the `[layout]` table of a series file puts the
+  chapters of an arc in three columns. An arc with a label that is too wide
+  for one of three columns gets two columns.
 - A paragraph with forced line breaks is a group of lines (a sign, the head of
   a letter, a list of names). Its first line has no indent.
 - The page count of a volume is an even number.

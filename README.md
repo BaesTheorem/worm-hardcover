@@ -113,7 +113,9 @@ design. `--guides` draws the trim lines, the folds and the live areas.
 The interior is EB Garamond 11.5 on 14.5 pt, with 36 lines on a 6 x 9 in
 page. The inside margin is 1 in, because a thick book does not open flat. Each
 arc starts with a divider on a right page. Each chapter starts on a new page.
-The contents list shows the chapters of each arc in columns.
+The contents list has one line for each chapter, in one column. With
+`toc_columns = 3` in the `[layout]` table of a series file, the chapters of an
+arc are in three columns.
 
 ![A chapter opening](docs/spread-serial-opening.png)
 ![Two pages of text](docs/spread-text.png)
@@ -219,10 +221,10 @@ passes the seven checks, and the text check compared 7,248,169 letters and
 digits with the source and found no difference. The ten jackets pass their
 checks at the spine widths of Lulu's templates.
 
-`pytest` runs 60 tests. The slow ones build the fixture from its EPUB to
-checked PDFs and jackets, and they include the two controls: a missing page
-must fail the text check, and type outside a live area must fail the jacket
-check. `pytest -m "not slow"` runs the 50 fast tests. The tests of the facet
+`pytest` runs 68 tests. The slow ones build the fixture from its EPUB to
+checked PDFs and jackets, and they set eight contents lists of different
+lengths. They include the two controls: a missing page must fail the text
+check, and type outside a live area must fail the jacket check. `pytest -m "not slow"` runs the 50 fast tests. The tests of the facet
 mark show that the faces of a fragment fill its outline. They also show that
 no fragment is in a position that the type uses.
 
