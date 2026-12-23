@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the dust jacket PDF of each volume of a series.
 
-    bin/build-jacket <series> [--volume N ...] [--theme NAME] [--mark NAME]
-                              [--guides] [--estimate] [--offline]
+    bin/build-jacket <series> [--volume N ...] [--mark NAME] [--guides]
+                              [--estimate] [--offline]
 
 A jacket is one PDF page at the exact size of Lulu's template for the 6 x 9 in
 linen-wrap hardcover with dust jacket. The width of the spine comes from the
@@ -13,7 +13,7 @@ page count of the volume, so the script
 2. gets Lulu's template for each count (one file for each count is kept in
    build/lulu/) and reads the positions of the flaps, the covers and the spine
    from it,
-3. draws the art of the theme, sets the type with LuaLaTeX, and
+3. draws the art, sets the type with LuaLaTeX, and
 4. checks the result: one page, the size of the template, all fonts embedded,
    no missing characters, and all type inside the live areas of the template.
 
@@ -22,10 +22,9 @@ from the word count in the series file and writes the jacket with "estimate"
 in its file name. An estimate is for a look at the design. It is not for
 print: build the interior first.
 
---theme NAME     murmuration, monolith or sector (default: the series file)
---mark NAME      stroke or facet: the mark of the murmuration theme (default:
-                 the series file, then stroke). Jackets with the facet mark
-                 go to the folder jackets/murmuration-facet/.
+--mark NAME      stroke or facet: the mark of the art (default: the series
+                 file, then stroke). Jackets with the facet mark go to the
+                 folder jackets/murmuration-facet/.
 --guides         draw the trim lines, the folds and the live areas
 --estimate       use estimates for all volumes, also for the built ones
 --offline        do not ask Lulu for a template; use the measured formula
@@ -138,18 +137,17 @@ def ink_check(work: Path, tex: str, geo: jacket.Geometry) -> tuple[bool, str]:
     return True, "all type is inside the live areas of the template"
 
 
-def build_one(series, facts: list[dict], this: dict, theme: str, args, out_root: Path,
+def build_one(series, facts: list[dict], this: dict, args, out_root: Path,
               shelf: float, geo: jacket.Geometry, mark: str) -> tuple[bool, Path]:
     number = this["number"]
     count = len(facts)
     tag = "-estimate" if geo.estimate or this["estimate"] else ""
     work = out_root / "work" / f"vol-{number:02d}"
     work.mkdir(parents=True, exist_ok=True)
-    colors = jacket.palette(theme, number, count)
+    colors = jacket.palette(number, count)
     parts = [(p["label"], p["title"]) for p in this["parts"] if p["title"]]
-    plan = jacket.spine_plan(theme, geo, number, count,
-                             jacket.spine_turned(geo, series.title))
-    art = jacket.make_art(theme, geo, number, count, colors, shelf, plan, len(parts), mark)
+    plan = jacket.spine_plan(geo, jacket.spine_turned(geo, series.title))
+    art = jacket.make_art(geo, number, count, colors, shelf, plan, len(parts), mark)
     art.save(work / "art.pdf")
     text = jacket.JacketText(
         series=series.title, author=series.author, number=number, roman=this["roman"],
@@ -157,7 +155,7 @@ def build_one(series, facts: list[dict], this: dict, theme: str, args, out_root:
         parts=parts,
         volumes=[(f["roman"], f["title"], f["range"]) for f in facts],
         notice=series.jacket.get("notice", series.notice))
-    tex = jacket.jacket_tex(theme, geo, text, colors, "art.pdf", args.guides, plan)
+    tex = jacket.jacket_tex(geo, text, colors, "art.pdf", args.guides, plan)
     (work / "jacket.tex").write_text(tex, encoding="utf-8")
     result = subprocess.run(["lualatex", "-interaction=nonstopmode", "-halt-on-error",
                              "jacket.tex"], cwd=work, env=environment(),
@@ -188,7 +186,7 @@ def build_one(series, facts: list[dict], this: dict, theme: str, args, out_root:
     missing = len(re.findall(r"Missing character", log))
     words = len(text_boxes(final))
     ink_ok, ink_text = ink_check(
-        work, jacket.jacket_tex(theme, geo, text, colors, None, False, plan), geo)
+        work, jacket.jacket_tex(geo, text, colors, None, False, plan), geo)
     checks = [
         (f"one page ({pages})", pages == 1),
         (f"size {width:.2f} x {height:.2f} pt is the template size "
@@ -211,7 +209,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("series")
     parser.add_argument("--volume", type=int, action="append")
-    parser.add_argument("--theme", choices=jacket.THEMES)
     parser.add_argument("--mark", choices=jacket.MARKS)
     parser.add_argument("--guides", action="store_true")
     parser.add_argument("--estimate", action="store_true")
@@ -219,16 +216,10 @@ def main() -> int:
     args = parser.parse_args()
 
     series = seriesmod.load(args.series)
-    theme = args.theme or series.jacket.get("theme", "murmuration")
-    if theme not in jacket.THEMES:
-        print(f"Unknown theme '{theme}'. The themes are: {', '.join(jacket.THEMES)}")
-        return 2
     mark = args.mark or series.jacket.get("mark", "stroke")
     if mark not in jacket.MARKS:
         print(f"Unknown mark '{mark}'. The marks are: {', '.join(jacket.MARKS)}")
         return 2
-    if theme != "murmuration":
-        mark = "stroke"            # only the murmuration theme has marks
     record_path = ROOT / "build" / series.name / "volumes.json"
     record = json.loads(record_path.read_text()) if record_path.exists() else {}
     facts = volume_facts(series, record, args.estimate)
@@ -238,8 +229,8 @@ def main() -> int:
               f"Run bin/build {series.name}, or give 'words' in the series file.")
         return 2
 
-    # The positions on the shelf: the band of the murmuration theme runs
-    # through all the spines, so each jacket needs the widths of the others.
+    # The positions on the shelf: the band runs through all the spines, so
+    # each jacket needs the widths of the others.
     templates = ROOT / "build" / "lulu"
     geos: dict[int, jacket.Geometry] = {}
     for f in facts:
@@ -264,18 +255,16 @@ def main() -> int:
                       f"The jacket follows the template.")
         geos[f["number"]] = geo
 
-    variant = jacket.variant_name(theme, mark)
-    out_root = ROOT / "build" / series.name / "jackets" / variant
+    out_root = ROOT / "build" / series.name / "jackets" / jacket.variant_name(mark)
     out_root.mkdir(parents=True, exist_ok=True)
     failed = False
     outputs = {}
     offset = 0.0
-    print(f"{series.title}: jackets in the theme '{theme}'"
-          + (f" with the mark '{mark}'" if theme == "murmuration" else ""))
+    print(f"{series.title}: jackets with the mark '{mark}'")
     for f in facts:
         geo = geos[f["number"]]
         if not args.volume or f["number"] in args.volume:
-            ok, pdf = build_one(series, facts, f, theme, args, out_root, offset, geo, mark)
+            ok, pdf = build_one(series, facts, f, args, out_root, offset, geo, mark)
             failed = failed or not ok
             outputs[str(f["number"])] = {
                 "pdf": str(pdf.relative_to(ROOT)), "pages": f["pages"],

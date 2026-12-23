@@ -96,21 +96,23 @@ cover), the volumes of the set (front flap) and a notice that the book is one
 private copy (back flap). It has no summary, no quotation and no picture of a
 character or a scene.
 
-Three directions are built. The pick, made on 2026-12-23, is Murmuration with
-the facet mark. Monolith and Sector stay in the tool.
+The design is named Murmuration. It is the pick, made on 2026-12-23, from
+three directions, and the Worm set uses it with the facet mark. The tool does
+not have the other two directions, Monolith and Sector. Commit `75da310` is
+the last one that has them.
 
-| | Murmuration | Monolith | Sector |
-| --- | --- | --- | --- |
-| Mood | A flock at dusk, seen from far away | One flat block of color | A bright instrument panel |
-| Display type | TeX Gyre Heros Condensed Bold, capitals | Cormorant Garamond Medium | Montserrat ExtraBold |
-| Text type | EB Garamond | Cormorant Garamond | Montserrat |
-| Ground | `#0E1014` | `#1D2C7E` | one color for each volume |
-| Accent | one color for each volume | white | white |
-| Art | a flight path of small marks, different for each volume | none | a dial with ten sectors |
-| Spines as a set | one band of marks crosses all ten | the numerals step down | ten colors in the order of the color circle |
-| Reference | Penguin Clothbound Classics: one motif system across a shelf | Fitzcarraldo Editions | the Marber grid of 1960s Penguin crime covers |
+| Item | Murmuration |
+| --- | --- |
+| Mood | A flock at dusk, seen from far away |
+| Display type | TeX Gyre Heros Condensed Bold, capitals |
+| Text type | EB Garamond |
+| Ground | `#0E1014` |
+| Accent | one color for each volume |
+| Art | a flight path of small marks, different for each volume |
+| Spines as a set | one band of marks crosses all ten |
+| Reference | Penguin Clothbound Classics: one motif system across a shelf |
 
-Color tokens, the same names in each direction:
+Color tokens:
 
 | Token | Use |
 | --- | --- |
@@ -119,16 +121,15 @@ Color tokens, the same names in each direction:
 | `dim` | second-level labels: author, ranges, heads of lists |
 | `accent` | the volume numeral, the marked volume, the art |
 
-The colors for the volumes come from OKLCH ramps, so that the steps look equal
-and each color has the same lightness. Murmuration: lightness 0.80, chroma
-0.12, hue 195° to 15° through blue and magenta. Sector: lightness 0.64, chroma
-0.16, hue 28° to 140° through magenta and blue. The two ramps go around
-yellow. No gradient, no shadow, no texture image: each mark is a vector shape,
-and each line or face has one flat color.
+The colors for the volumes come from an OKLCH ramp, so that the steps look
+equal and each color has the same lightness: lightness 0.80, chroma 0.12, hue
+195° to 15° through blue and magenta. The ramp goes around yellow. No
+gradient, no shadow, no texture image: each mark is a vector shape, and each
+line or face has one flat color.
 
 ### The marks of Murmuration
 
-The theme has two marks. A series file selects one with `mark` in its
+The art has two marks. A series file selects one with `mark` in its
 `[jacket]` table.
 
 | | `facet` (the Worm set) | `stroke` |
@@ -158,7 +159,7 @@ margin of the cover, before the live area.
 The solid is this project's own geometry. As with the full jacket, it shows
 no character, object or scene of the story.
 
-Layout rules for all directions:
+Layout rules:
 
 - All type stays inside the live areas of Lulu's template. The build measures
   the ink.

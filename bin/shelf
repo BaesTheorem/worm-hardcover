@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Show the set as it will stand on a shelf.
 
-    bin/shelf <series> [--theme NAME] [--mark NAME] [--detail N]
+    bin/shelf <series> [--mark NAME] [--detail N]
 
 The script reads the jackets that bin/build-jacket wrote and makes three
-pictures in the folder of those jackets (build/<series>/jackets/<theme>/, or
-.../murmuration-facet/ for the facet mark):
+pictures in the folder of those jackets (build/<series>/jackets/murmuration/,
+or .../murmuration-facet/ for the facet mark):
 
     shelf.png    the spines of all volumes side by side, at true proportions
     fronts.png   the front covers of all volumes in rows of five
@@ -87,22 +87,20 @@ def render(folder: Path, name: str, width: float, height: float, body: list[str]
 def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("series")
-    parser.add_argument("--theme", choices=jacket.THEMES)
     parser.add_argument("--mark", choices=jacket.MARKS)
     parser.add_argument("--detail", type=int, metavar="N")
     args = parser.parse_args()
     series = seriesmod.load(args.series)
-    theme = args.theme or series.jacket.get("theme", "murmuration")
     mark = args.mark or series.jacket.get("mark", "stroke")
     if mark not in jacket.MARKS:
         print(f"Unknown mark '{mark}'. The marks are: {', '.join(jacket.MARKS)}")
         return 2
-    variant = jacket.variant_name(theme, mark)
+    variant = jacket.variant_name(mark)
     folder = ROOT / "build" / series.name / "jackets" / variant
     index_path = folder / "jackets.json"
     if not index_path.exists():
         print(f"No jackets in '{variant}'. Run: bin/build-jacket {series.name} "
-              f"--theme {theme}" + (f" --mark {mark}" if variant != theme else ""))
+              f"--mark {mark}")
         return 2
     index = json.loads(index_path.read_text())
     numbers = sorted(int(n) for n in index)
@@ -148,10 +146,7 @@ def main() -> int:
     a, b = entry["front"]
     y0, y1 = entry["trim_y"]
     wide_d, tall_d = 230.0, 160.0
-    if theme == "murmuration":
-        cx, cy = jacket.flock_focus((a, b), entry.get("height_pt", y1 + 18.0), shown)
-    else:
-        cx, cy = (a + b) / 2, (y0 + y1) / 2
+    cx, cy = jacket.flock_focus((a, b), entry.get("height_pt", y1 + 18.0), shown)
     left = min(max(cx - wide_d / 2, a), b - wide_d)
     low = min(max(cy - tall_d / 2, y0), y1 - tall_d)
     detail = render(folder, "detail", wide_d, tall_d,

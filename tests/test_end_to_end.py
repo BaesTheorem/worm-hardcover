@@ -83,9 +83,8 @@ def test_build_stops_on_a_source_that_is_not_the_book(built, tmp_path):
     assert "part 3" in result.stdout
 
 
-@pytest.mark.parametrize("theme", ["murmuration", "monolith", "sector"])
-def test_jackets_pass_their_checks(built, theme):
-    result = run("build-jacket", "fixture", "--theme", theme, "--offline")
+def test_jackets_pass_their_checks(built):
+    result = run("build-jacket", "fixture", "--offline")
     assert result.returncode == 0, result.stdout
     assert result.stdout.count("ok  ") == 10
     assert "FAIL" not in result.stdout
@@ -114,8 +113,8 @@ def test_ink_check_fails_when_type_leaves_the_live_area(built, tmp_path):
                              count=2, title="Kindling", range_text="Arcs 1\u20133", parts=[],
                              volumes=[("I", "Kindling", ""), ("II", "Threshold", "")],
                              notice=["A test book."])
-    colors = jacket.palette("monolith", 1, 2)
-    tex = jacket.jacket_tex("monolith", geo, text, colors, None)
+    colors = jacket.palette(1, 2)
+    tex = jacket.jacket_tex(geo, text, colors, None)
     good, _ = tool.ink_check(tmp_path, tex, geo)
     assert good
     geo.front_live = (geo.front_live[0], geo.front_live[0] + 40.0)

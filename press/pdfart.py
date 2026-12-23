@@ -111,21 +111,6 @@ class Canvas:
         self._set_fill(fill)
         self.ops.append(self._circle_path(cx, cy, r) + " f")
 
-    def ring(self, cx: float, cy: float, r: float, color: RGB, width: float) -> None:
-        self._set_stroke(color, width)
-        self.ops.append(self._circle_path(cx, cy, r) + " s")
-
-    def sector(self, cx: float, cy: float, r: float, start: float, end: float,
-               fill: RGB) -> None:
-        """A pie sector. Angles are in degrees, counter-clockwise from the
-        positive x axis."""
-        steps = max(2, int(abs(end - start) / 3))
-        points = [(cx, cy)]
-        for i in range(steps + 1):
-            angle = math.radians(start + (end - start) * i / steps)
-            points.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
-        self.polygon(points, fill)
-
     def clip_begin(self, x: float, y: float, w: float, h: float) -> None:
         self.ops.append(f"q {x:.2f} {y:.2f} {w:.2f} {h:.2f} re W n")
         self._fill = self._stroke = self._line = None

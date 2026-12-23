@@ -37,7 +37,6 @@ chapters = [79, 117]
 title = "The Fifth of October"
 
 [jacket]
-theme = "murmuration"
 linen = "navy"
 foil = "white"
 estimate_pages = [560, 590, 560]

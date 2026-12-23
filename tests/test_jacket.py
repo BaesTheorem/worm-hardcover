@@ -46,25 +46,23 @@ def hsv_hue(rgb) -> float:
 
 
 def test_no_volume_color_is_yellow():
-    """The ramps go around the yellow part of the color circle."""
-    for theme in ("murmuration", "sector"):
-        for number in range(1, 11):
-            colors = jacket.palette(theme, number, 10)
-            rgb = colors["accent"] if theme == "murmuration" else colors["ground"]
-            assert not 40 <= hsv_hue(rgb) <= 75, (theme, number, round(hsv_hue(rgb)))
+    """The ramp goes around the yellow part of the color circle."""
+    for number in range(1, 11):
+        rgb = jacket.palette(number, 10)["accent"]
+        assert not 40 <= hsv_hue(rgb) <= 75, (number, round(hsv_hue(rgb)))
 
 
 def test_no_fragment_color_is_yellow():
     """The fragments of a volume take colors to each side of its own color."""
     for number in range(1, 11):
         colors = jacket.accent_set(number, 10)
-        assert jacket.palette("murmuration", number, 10)["accent"] in colors
+        assert jacket.palette(number, 10)["accent"] in colors
         for rgb in colors:
             assert not 40 <= hsv_hue(rgb) <= 75, (number, round(hsv_hue(rgb)))
 
 
 def test_color_helpers_round_trip():
-    assert rgb_hex(hex_rgb("1D2C7E")) == "1D2C7E"
+    assert rgb_hex(hex_rgb("0E1014")) == "0E1014"
     gray = oklch(0.5, 0.0, 0.0)
     assert max(gray) - min(gray) < 0.01
 
@@ -115,8 +113,7 @@ def test_canvas_writes_a_pdf_that_poppler_reads(tmp_path):
     canvas = Canvas(300, 200)
     canvas.rect(0, 0, 300, 200, hex_rgb("101113"))
     canvas.line(10, 10, 290, 190, hex_rgb("FFFFFF"), 1.0)
-    canvas.sector(150, 100, 40, 90, 0, hex_rgb("FF0000"))
-    canvas.ring(150, 100, 40, hex_rgb("FFFFFF"), 0.5)
+    canvas.polygon([(150, 140), (110, 60), (190, 60)], hex_rgb("FF0000"))
     path = tmp_path / "art.pdf"
     canvas.save(path)
     info = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True,
@@ -133,13 +130,12 @@ def test_jacket_tex_has_no_art_in_the_type_only_file():
                              volumes=[("I", "Kindling", "Arcs 1\u20133"),
                                       ("II", "Threshold", "Arcs 4\u2013Epilogue")],
                              notice=["A test book."])
-    for theme in jacket.THEMES:
-        colors = jacket.palette(theme, 1, 2)
-        with_art = jacket.jacket_tex(theme, geo, text, colors, "art.pdf")
-        type_only = jacket.jacket_tex(theme, geo, text, colors, None)
-        assert "includegraphics" in with_art
-        assert "includegraphics" not in type_only
-        assert "Kindling" in type_only and "Fixture Serial" in type_only
+    colors = jacket.palette(1, 2)
+    with_art = jacket.jacket_tex(geo, text, colors, "art.pdf")
+    type_only = jacket.jacket_tex(geo, text, colors, None)
+    assert "includegraphics" in with_art
+    assert "includegraphics" not in type_only
+    assert "Kindling" in type_only and "Fixture Serial" in type_only
 
 
 # ---------------------------------------------------------------- facet mark
@@ -200,8 +196,8 @@ def corners_inside(canvas: Canvas, boxes) -> int:
 
 def facet_art(number: int, keep_out=None) -> tuple[Canvas, list]:
     geo = jacket.geometry_from_spine(101.0)
-    colors = jacket.palette("murmuration", number, 10)
-    plan = jacket.spine_plan("murmuration", geo, number, 10, False)
+    colors = jacket.palette(number, 10)
+    plan = jacket.spine_plan(geo, False)
     boxes = jacket.keep_out_boxes(geo, plan, 5)
     art = jacket.art_facets(geo, number, 10, colors, 300.0,
                             boxes if keep_out is None else keep_out)
@@ -224,9 +220,9 @@ def test_facet_art_without_the_boxes_goes_under_the_type():
 def band_art(mark: str) -> tuple[Canvas, jacket.Geometry, float]:
     """Jacket art with no type boxes, and the shelf position that it has."""
     geo = jacket.geometry_from_spine(101.0)
-    colors = jacket.palette("murmuration", 4, 10)
-    plan = jacket.spine_plan("murmuration", geo, 4, 10, False)
-    return jacket.make_art("murmuration", geo, 4, 10, colors, 300.0, plan, 5, mark), geo, 300.0
+    colors = jacket.palette(4, 10)
+    plan = jacket.spine_plan(geo, False)
+    return jacket.make_art(geo, 4, 10, colors, 300.0, plan, 5, mark), geo, 300.0
 
 
 def test_band_weight_is_full_near_a_fold_and_zero_far_from_it():
@@ -290,37 +286,36 @@ def test_printed_band_has_no_cut_edge_at_a_fold(mark, tmp_path):
 def test_art_is_the_same_on_each_run(mark):
     """A jacket of a set can be built again alone: its art does not change."""
     geo = jacket.geometry_from_spine(101.0)
-    colors = jacket.palette("murmuration", 3, 10)
-    plan = jacket.spine_plan("murmuration", geo, 3, 10, False)
-    first = jacket.make_art("murmuration", geo, 3, 10, colors, 200.0, plan, 3, mark)
-    second = jacket.make_art("murmuration", geo, 3, 10, colors, 200.0, plan, 3, mark)
+    colors = jacket.palette(3, 10)
+    plan = jacket.spine_plan(geo, False)
+    first = jacket.make_art(geo, 3, 10, colors, 200.0, plan, 3, mark)
+    second = jacket.make_art(geo, 3, 10, colors, 200.0, plan, 3, mark)
     assert first.ops == second.ops
-    other = jacket.make_art("murmuration", geo, 4, 10, colors, 200.0, plan, 3, mark)
+    other = jacket.make_art(geo, 4, 10, colors, 200.0, plan, 3, mark)
     assert first.ops != other.ops
 
 
 def test_the_two_marks_draw_different_art():
     geo = jacket.geometry_from_spine(101.0)
-    colors = jacket.palette("murmuration", 1, 10)
-    plan = jacket.spine_plan("murmuration", geo, 1, 10, False)
-    stroke = jacket.make_art("murmuration", geo, 1, 10, colors, 0.0, plan, 5, "stroke")
-    facet = jacket.make_art("murmuration", geo, 1, 10, colors, 0.0, plan, 5, "facet")
+    colors = jacket.palette(1, 10)
+    plan = jacket.spine_plan(geo, False)
+    stroke = jacket.make_art(geo, 1, 10, colors, 0.0, plan, 5, "stroke")
+    facet = jacket.make_art(geo, 1, 10, colors, 0.0, plan, 5, "facet")
     assert not polygons(stroke)                 # strokes are lines
     assert polygons(facet)
 
 
 def test_unknown_mark_is_refused():
     geo = jacket.geometry_from_spine(101.0)
-    colors = jacket.palette("murmuration", 1, 10)
-    plan = jacket.spine_plan("murmuration", geo, 1, 10, False)
+    colors = jacket.palette(1, 10)
+    plan = jacket.spine_plan(geo, False)
     with pytest.raises(ValueError):
-        jacket.make_art("murmuration", geo, 1, 10, colors, 0.0, plan, 5, "dots")
+        jacket.make_art(geo, 1, 10, colors, 0.0, plan, 5, "dots")
 
 
 def test_variant_names():
-    assert jacket.variant_name("murmuration", "stroke") == "murmuration"
-    assert jacket.variant_name("murmuration", "facet") == "murmuration-facet"
-    assert jacket.variant_name("monolith", "facet") == "monolith"
+    assert jacket.variant_name("stroke") == "murmuration"
+    assert jacket.variant_name("facet") == "murmuration-facet"
 
 
 def test_flock_focus_is_on_the_front_cover():

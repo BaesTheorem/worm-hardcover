@@ -102,9 +102,9 @@ page count of its volume, and the band on the spines runs through the full
 set.
 
 `bin/build worm --size 11/14/37` sets a different type size, leading and
-number of lines. `bin/build-jacket worm --theme monolith` uses a different
-jacket design, and `--mark stroke` uses the other mark of the murmuration
-design. `--guides` draws the trim lines, the folds and the live areas.
+number of lines. `bin/build-jacket worm --mark stroke` draws the jacket art
+with the other mark. `--guides` draws the trim lines, the folds and the live
+areas.
 
 ## The design
 
@@ -121,18 +121,16 @@ arc are in three columns.
 ![Two pages of text](docs/spread-text.png)
 ![The contents list](docs/spread-contents.png)
 
-There are three jacket designs. Each one is built for all ten volumes. The
-Worm set uses Murmuration with the facet mark.
-
-### Murmuration (the default)
+### The jacket: Murmuration
 
 A dark ground, one color for each volume, and a flight path made of small
 marks. A band of the same marks crosses all ten spines. The picture at the top
 of this file shows the spines.
 
-The design has two marks. With `facet`, each mark is a small solid with flat
-faces, a splinter, and one light gives each face its tone. Most of the
-fragments are 1 to 2 mm long. Four in each hundred are 3 to 10 mm long.
+The design has two marks, and the Worm set uses `facet`. With `facet`, each
+mark is a small solid with flat faces, a splinter, and one light gives each
+face its tone. Most of the fragments are 1 to 2 mm long. Four in each hundred
+are 3 to 10 mm long.
 
 ![Murmuration fronts with the facet mark](docs/fronts-murmuration-facet.png)
 
@@ -147,22 +145,6 @@ This piece of the first cover is 3.2 in wide:
 With `stroke`, each mark is a short line:
 
 ![Murmuration fronts with the stroke mark](docs/fronts-murmuration.png)
-
-### Monolith
-
-One blue and white serif type, with no art. The numerals go down one step with
-each spine.
-
-![Monolith spines](docs/shelf-monolith.png)
-![Monolith fronts](docs/fronts-monolith.png)
-
-### Sector
-
-One color for each volume and a dial with ten sectors. Volume *n* has *n*
-sectors full.
-
-![Sector spines](docs/shelf-sector.png)
-![Sector fronts](docs/fronts-sector.png)
 
 ### A full jacket
 
@@ -221,7 +203,7 @@ passes the seven checks, and the text check compared 7,248,169 letters and
 digits with the source and found no difference. The ten jackets pass their
 checks at the spine widths of Lulu's templates.
 
-`pytest` runs 68 tests. The slow ones build the fixture from its EPUB to
+`pytest` runs 66 tests. The slow ones build the fixture from its EPUB to
 checked PDFs and jackets, and they set eight contents lists of different
 lengths. They include the two controls: a missing page must fail the text
 check, and type outside a live area must fail the jacket check. `pytest -m "not slow"` runs the 50 fast tests. The tests of the facet
@@ -278,9 +260,8 @@ built volumes).
   only. The tests use `pytest`.
 - LuaLaTeX from TeX Live 2026. TinyTeX is sufficient with these packages
   added: `memoir fontspec microtype lua-ul lua-widow-control luaotfload
-  etoolbox geometry pgf ebgaramond tex-gyre cormorantgaramond montserrat
-  inconsolata libertinus-fonts stix2-otf newcomputermodern gnu-freefont
-  dejavu`.
+  etoolbox geometry pgf ebgaramond tex-gyre inconsolata libertinus-fonts
+  stix2-otf newcomputermodern gnu-freefont dejavu`.
 - poppler (`pdfinfo`, `pdffonts`, `pdftotext`, `pdftoppm`) and `qpdf`.
 
 The scripts add `~/Library/TinyTeX/bin/universal-darwin` to the path when that
@@ -316,9 +297,8 @@ are left out and counted.
 - The demonstration text is *The Count of Monte Cristo* in the
   [Standard Ebooks](https://standardebooks.org) edition, which is in the
   public domain.
-- Fonts, all from TeX Live: EB Garamond (Georg Duffner and Octavio Pardo),
-  TeX Gyre Heros (GUST), Cormorant Garamond (Christian Thalmann), Montserrat
-  (Julieta Ulanovsky).
+- Fonts, from TeX Live: EB Garamond (Georg Duffner and Octavio Pardo) and
+  TeX Gyre Heros (GUST).
 
 The code and the design are under the MIT license. See [LICENSE](LICENSE). The
 license does not apply to a text that you build with the tool.

@@ -85,7 +85,6 @@ parts = [29, 31]
 words = 166000
 
 [jacket]
-theme = "murmuration"
 # The mark of the flock: "facet" (small solids with flat faces) or "stroke".
 mark = "facet"
 linen = "black"

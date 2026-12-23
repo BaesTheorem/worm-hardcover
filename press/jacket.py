@@ -1,5 +1,5 @@
-"""Dust jackets: the panel positions from Lulu's template, the art of each
-theme, and the LaTeX file that sets the type.
+"""Dust jackets: the panel positions from Lulu's template, the art, and the
+LaTeX file that sets the type.
 
 All coordinates are PDF points (1/72 in) from the bottom left corner of the
 jacket, as in Lulu's template.
@@ -20,10 +20,8 @@ from .pdfart import RGB, Canvas, hex_rgb, mix, oklch, rgb_hex
 TEMPLATE_URL = ("https://api.lulu.com/cover/api/v1/template/?binding_type=LW&mode=full"
                 "&interior_height=9&interior_width=6&num_pages={pages}"
                 "&pages_per_inch=444&target=print&theme=lulu2")
-THEMES = ("murmuration", "monolith", "sector")
-MARKS = ("stroke", "facet")          # the two marks of the murmuration theme
+MARKS = ("stroke", "facet")          # the two marks of the art
 WHITE = hex_rgb("F3F3EF")
-BLACK = hex_rgb("101113")
 
 
 @dataclass
@@ -149,24 +147,15 @@ def fetch_template(pages: int, folder: Path, timeout: float = 40.0) -> Path | No
 
 
 # --------------------------------------------------------------------- colors
-def volume_hue(theme: str, number: int, count: int) -> float:
+def volume_hue(number: int, count: int) -> float:
     t = (number - 1) / max(1, count - 1)
-    if theme == "sector":
-        return 28.0 - 248.0 * t          # red-orange, magenta, violet, blue, teal, green
     return 195.0 + 180.0 * t             # cyan, blue, violet, magenta, red-orange
 
 
-def palette(theme: str, number: int, count: int) -> dict[str, RGB]:
-    hue = volume_hue(theme, number, count)
-    if theme == "murmuration":
-        return {"ground": hex_rgb("0E1014"), "ink": WHITE,
-                "accent": oklch(0.80, 0.12, hue), "dim": hex_rgb("9A9DA6")}
-    if theme == "monolith":
-        ground = hex_rgb("1D2C7E")
-        return {"ground": ground, "ink": WHITE, "accent": WHITE,
-                "dim": mix(ground, WHITE, 0.70)}
-    ground = oklch(0.64, 0.16, hue)
-    return {"ground": ground, "ink": BLACK, "accent": WHITE, "dim": mix(ground, BLACK, 0.62)}
+def palette(number: int, count: int) -> dict[str, RGB]:
+    hue = volume_hue(number, count)
+    return {"ground": hex_rgb("0E1014"), "ink": WHITE,
+            "accent": oklch(0.80, 0.12, hue), "dim": hex_rgb("9A9DA6")}
 
 
 # ------------------------------------------------------------------------ art
@@ -435,7 +424,7 @@ def accent_set(number: int, count: int) -> list[RGB]:
     """The color of a volume with small steps of hue to each side. A fragment
     takes one of them: the flock keeps the color of its volume, with the play
     of color that a cut stone has."""
-    hue = volume_hue("murmuration", number, count)
+    hue = volume_hue(number, count)
     return [oklch(0.80, 0.12, hue + step) for step in (-18, -12, -6, 0, 0, 6, 12, 18)]
 
 
@@ -538,60 +527,11 @@ def art_facets(geo: Geometry, number: int, count: int, colors: dict[str, RGB],
     return canvas
 
 
-def art_monolith(geo: Geometry, number: int, count: int, colors: dict[str, RGB]) -> Canvas:
-    canvas = Canvas(geo.width, geo.height)
-    canvas.rect(0, 0, geo.width, geo.height, colors["ground"])
-    return canvas
-
-
-def _dial(canvas: Canvas, cx: float, cy: float, r: float, number: int, count: int,
-          ink: RGB, line: float) -> None:
-    """A disc cut in as many sectors as the set has volumes. The sectors up to
-    this volume are full. It starts at the top and goes clockwise."""
-    step = 360.0 / count
-    for i in range(number):
-        canvas.sector(cx, cy, r, 90 - i * step, 90 - (i + 1) * step, ink)
-    canvas.ring(cx, cy, r, ink, line)
-    for i in range(count):
-        angle = math.radians(90 - i * step)
-        canvas.line(cx, cy, cx + r * math.cos(angle), cy + r * math.sin(angle), ink, line)
-
-
-def sector_spine_dial(geo: Geometry) -> tuple[float, float, float]:
-    cx = (geo.spine[0] + geo.spine[1]) / 2
-    r = min(26.0, (geo.spine_width - 22.0) / 2)
-    return cx, geo.height * 0.50, max(6.0, r)
-
-
-def art_sector(geo: Geometry, number: int, count: int, colors: dict[str, RGB]) -> Canvas:
-    canvas = Canvas(geo.width, geo.height)
-    ground, ink = colors["ground"], colors["ink"]
-    canvas.rect(0, 0, geo.width, geo.height, ground)
-    front_w = geo.front[1] - geo.front[0]
-    _dial(canvas, (geo.front[0] + geo.front[1]) / 2, geo.height * 0.47, front_w * 0.33,
-          number, count, ink, 1.4)
-    cx, cy, r = sector_spine_dial(geo)
-    _dial(canvas, cx, cy, r, number, count, ink, 0.7)
-    return canvas
-
-
 # ----------------------------------------------------------------------- type
-FONTS = {
-    "garamond": r"""\newfontfamily\garamond{EBGaramond}[Extension=.otf,UprightFont=*-Regular,
-  ItalicFont=*-Italic,BoldFont=*-SemiBold,Numbers={Lining,Proportional}]""",
-    "heroscn": r"""\newfontfamily\heroscn{texgyreheroscn}[Extension=.otf,UprightFont=*-regular,
-  BoldFont=*-bold]""",
-    "cormorant": r"""\newfontfamily\cormorant{CormorantGaramond}[Extension=.ttf,
-  UprightFont=*-Medium,ItalicFont=*-MediumItalic,BoldFont=*-SemiBold,
-  Numbers={Lining,Proportional}]
-\newfontfamily\cormorantlight{CormorantGaramond}[Extension=.ttf,UprightFont=*-Light,
-  ItalicFont=*-LightItalic,Numbers={Lining,Proportional}]""",
-    "montserrat": r"""\newfontfamily\montserrat{Montserrat}[Extension=.otf,UprightFont=*-Regular,
-  ItalicFont=*-Italic,BoldFont=*-SemiBold]
-\newfontfamily\montserratbold{Montserrat}[Extension=.otf,UprightFont=*-ExtraBold]""",
-}
-THEME_FONTS = {"murmuration": ("garamond", "heroscn"), "monolith": ("cormorant",),
-               "sector": ("montserrat",)}
+FONTS = r"""\newfontfamily\garamond{EBGaramond}[Extension=.otf,UprightFont=*-Regular,
+  ItalicFont=*-Italic,BoldFont=*-SemiBold,Numbers={Lining,Proportional}]
+\newfontfamily\heroscn{texgyreheroscn}[Extension=.otf,UprightFont=*-regular,
+  BoldFont=*-bold]"""
 
 PREAMBLE = r"""\documentclass{article}
 \usepackage[paperwidth=%(width).3fbp,paperheight=%(height).3fbp,margin=0pt]{geometry}
@@ -663,24 +603,12 @@ def spine_turned(geo: Geometry, title: str) -> bool:
     return len(title) * 13.5 * 0.6 > live
 
 
-def spine_plan(theme: str, geo: Geometry, number: int, count: int,
-               turned: bool) -> dict:
+def spine_plan(geo: Geometry, turned: bool) -> dict:
     """Where the spine items sit. The art leaves these places empty."""
     top, bottom = geo.live_y[1], geo.live_y[0]
     plan: dict = {"turned": turned, "title_y": top - 30, "author_y": bottom + 6}
-    if theme == "monolith":
-        # The numeral goes down one step with each volume: on the shelf the
-        # numerals of the set make a diagonal.
-        high, low = top - 124, bottom + 92
-        numeral = high - (high - low) * (number - 1) / max(1, count - 1)
-        block = (numeral - 8, numeral + 36) if turned else (numeral - 30, numeral + 36)
-    elif theme == "sector":
-        _, cy, r = sector_spine_dial(geo)
-        numeral = cy - r - 34
-        block = (numeral - 8 if turned else numeral - 26, cy + r + 8)
-    else:
-        numeral = top - 26 if turned else top - 92
-        block = (numeral - 8, numeral + 28) if turned else (numeral - 30, numeral + 28)
+    numeral = top - 26 if turned else top - 92
+    block = (numeral - 8, numeral + 28) if turned else (numeral - 30, numeral + 28)
     plan["numeral_y"] = numeral
     plan["block"] = block
     if turned:
@@ -694,7 +622,7 @@ def spine_plan(theme: str, geo: Geometry, number: int, count: int,
 
 def keep_out_boxes(geo: Geometry, plan: dict, parts: int
                    ) -> list[tuple[float, float, float, float]]:
-    """Boxes where the art of the murmuration theme draws no marks."""
+    """Boxes where the art draws no marks."""
     s0, s1 = geo.spine
     f0, f1 = geo.front_live
     top, bottom = geo.live_y[1], geo.live_y[0]
@@ -732,7 +660,7 @@ def _flap_text(text: JacketText, font: str, head_font: str) -> tuple[str, str]:
     return front, back
 
 
-def jacket_tex(theme: str, geo: Geometry, text: JacketText, colors: dict[str, RGB],
+def jacket_tex(geo: Geometry, text: JacketText, colors: dict[str, RGB],
                art_name: str | None, guides: bool = False, plan: dict | None = None) -> str:
     """The LaTeX file of one jacket. With art_name None the file has the type
     only, in black on white: bin/build-jacket measures the ink in it."""
@@ -743,12 +671,10 @@ def jacket_tex(theme: str, geo: Geometry, text: JacketText, colors: dict[str, RG
     # Type that sits on the center of the front cover stays inside the live
     # area, which is not centered on the cover.
     front_w = 2 * min(front_c - f0, f1 - front_c)
-    left_w = f1 - f0
     top, bottom = geo.live_y[1], geo.live_y[0]
     spine_w = geo.spine_live[1] - geo.spine_live[0]
     if plan is None:
-        plan = spine_plan(theme, geo, text.number, text.count,
-                          spine_turned(geo, text.series))
+        plan = spine_plan(geo, spine_turned(geo, text.series))
     series = tex_escape(text.series)
     author = tex_escape(text.author)
     title = tex_escape(text.title)
@@ -758,77 +684,28 @@ def jacket_tex(theme: str, geo: Geometry, text: JacketText, colors: dict[str, RG
     def fit(width: float, tex: str) -> str:
         return f"\\fitwidth{{{width:.2f}bp}}{{{tex}}}"
 
-    if theme == "murmuration":
-        head = "\\heroscn\\bfseries"
-        big = f"{head}\\sz{{76}}{{76}}\\caps[90]{{{series}}}"
-        body.append(_node(front_c, top - 62, fit(front_w, big)))
-        body.append(_node(front_c, top - 92, f"{head}\\sz{{11}}{{11}}\\caps[260]{{{author}}}",
+    head = "\\heroscn\\bfseries"
+    big = f"{head}\\sz{{76}}{{76}}\\caps[90]{{{series}}}"
+    body.append(_node(front_c, top - 62, fit(front_w, big)))
+    body.append(_node(front_c, top - 92, f"{head}\\sz{{11}}{{11}}\\caps[260]{{{author}}}",
+                      color="dim"))
+    body.append(_node(front_c, bottom + 66,
+                      f"{head}\\sz{{30}}{{30}}\\caps[60]{{{text.roman}}}", color="accent"))
+    if title:
+        name = f"\\garamond\\itshape\\sz{{21}}{{21}}{title}"
+        body.append(_node(front_c, bottom + 34, fit(front_w, name)))
+    if rng:
+        body.append(_node(front_c, bottom + 10, f"{head}\\sz{{8}}{{8}}\\caps[240]{{{rng}}}",
                           color="dim"))
-        body.append(_node(front_c, bottom + 66,
-                          f"{head}\\sz{{30}}{{30}}\\caps[60]{{{text.roman}}}", color="accent"))
-        if title:
-            name = f"\\garamond\\itshape\\sz{{21}}{{21}}{title}"
-            body.append(_node(front_c, bottom + 34, fit(front_w, name)))
-        if rng:
-            body.append(_node(front_c, bottom + 10, f"{head}\\sz{{8}}{{8}}\\caps[240]{{{rng}}}",
-                              color="dim"))
-        flap_font, flap_head = "\\garamond", "\\heroscn\\bfseries"
-        spine_title = f"{head}\\sz{{24}}{{24}}\\caps[70]{{{series}}}"
-        spine_numeral = f"{head}\\sz{{30}}{{30}}\\caps[40]{{{text.roman}}}"
-        spine_name = f"\\garamond\\itshape\\sz{{11.5}}{{12}}{title}"
-        spine_author = f"{head}\\sz{{7.5}}{{8}}\\caps[200]{{{author}}}"
-        turn_title = f"{head}\\sz{{15}}{{17}}\\caps[90]{{{series}}}"
-        turn_name = f"\\garamond\\itshape\\sz{{13}}{{17}}{title}"
-        list_head, list_font = f"{head}\\sz{{7}}{{12}}", "\\garamond"
-        numeral_color, name_color, author_color = "accent", "ink", "dim"
-    elif theme == "monolith":
-        head = "\\cormorant"
-        body.append(_node(f0, top - 30, fit(left_w, f"{head}\\sz{{34}}{{38}}{author}"),
-                          anchor="base west"))
-        body.append(_node(f0, top - 70, fit(left_w, f"{head}\\sz{{34}}{{38}}{series}"),
-                          anchor="base west"))
-        body.append(_node(f0, top - 150, f"{head}\\sz{{34}}{{38}}{text.roman}",
-                          anchor="base west", color="dim"))
-        if title:
-            name = f"{head}\\itshape\\sz{{34}}{{38}}{title}"
-            body.append(_node(f0, top - 190, fit(left_w, name), anchor="base west"))
-        if rng:
-            body.append(_node(f0, bottom + 6, f"{head}\\sz{{11}}{{12}}\\caps[150]{{{rng}}}",
-                              anchor="base west", color="dim"))
-        flap_font, flap_head = "\\cormorant", "\\cormorant"
-        spine_title = f"{head}\\sz{{15}}{{15}}\\caps[150]{{{series}}}"
-        spine_numeral = f"\\cormorantlight\\sz{{46}}{{46}}{text.roman}"
-        spine_name = f"{head}\\itshape\\sz{{12.5}}{{13}}{title}"
-        spine_author = f"{head}\\sz{{8.5}}{{9}}\\caps[170]{{{author}}}"
-        turn_title = f"{head}\\sz{{14}}{{17}}\\caps[150]{{{series}}}"
-        turn_name = f"{head}\\itshape\\sz{{14}}{{17}}{title}"
-        list_head, list_font = f"{head}\\sz{{8}}{{12}}", "\\cormorant"
-        numeral_color, name_color, author_color = "ink", "ink", "dim"
-    else:
-        head = "\\montserratbold"
-        big = f"{head}\\sz{{58}}{{58}}\\caps[40]{{{series}}}"
-        body.append(_node(f0, top - 44, fit(left_w, big), anchor="base west"))
-        body.append(_node(f0, top - 70,
-                          f"\\montserrat\\bfseries\\sz{{13}}{{13}}\\caps[120]{{{author}}}",
-                          anchor="base west", color="accent"))
-        body.append(_node(f0, bottom + 34, f"{head}\\sz{{26}}{{26}}{text.number:02d}",
-                          anchor="base west"))
-        if title:
-            body.append(_node(f0 + 52, bottom + 34,
-                              fit(left_w - 52, f"\\montserrat\\bfseries\\sz{{17}}{{17}}{title}"),
-                              anchor="base west", color="accent"))
-        if rng:
-            body.append(_node(f0, bottom + 8, f"\\montserrat\\sz{{8.5}}{{9}}\\caps[160]{{{rng}}}",
-                              anchor="base west"))
-        flap_font, flap_head = "\\montserrat", "\\montserrat\\bfseries"
-        spine_title = f"{head}\\sz{{15}}{{15}}\\caps[60]{{{series}}}"
-        spine_numeral = f"{head}\\sz{{24}}{{24}}{text.number:02d}"
-        spine_name = f"\\montserrat\\bfseries\\sz{{7.5}}{{8}}\\caps[80]{{{title}}}"
-        spine_author = f"\\montserrat\\bfseries\\sz{{6.5}}{{7}}\\caps[140]{{{author}}}"
-        turn_title = f"{head}\\sz{{12}}{{16}}\\caps[60]{{{series}}}"
-        turn_name = f"\\montserrat\\bfseries\\sz{{9}}{{16}}\\caps[80]{{{title}}}"
-        list_head, list_font = "\\montserrat\\bfseries\\sz{6.5}{12}", "\\montserrat"
-        numeral_color, name_color, author_color = "ink", "accent", "ink"
+    flap_font, flap_head = "\\garamond", "\\heroscn\\bfseries"
+    spine_title = f"{head}\\sz{{24}}{{24}}\\caps[70]{{{series}}}"
+    spine_numeral = f"{head}\\sz{{30}}{{30}}\\caps[40]{{{text.roman}}}"
+    spine_name = f"\\garamond\\itshape\\sz{{11.5}}{{12}}{title}"
+    spine_author = f"{head}\\sz{{7.5}}{{8}}\\caps[200]{{{author}}}"
+    turn_title = f"{head}\\sz{{15}}{{17}}\\caps[90]{{{series}}}"
+    turn_name = f"\\garamond\\itshape\\sz{{13}}{{17}}{title}"
+    list_head, list_font = f"{head}\\sz{{7}}{{12}}", "\\garamond"
+    numeral_color, name_color, author_color = "accent", "ink", "dim"
 
     # ---- spine. A spine with less than 8 pt between the safety margins
     # gets no type.
@@ -897,29 +774,22 @@ def jacket_tex(theme: str, geo: Geometry, text: JacketText, colors: dict[str, RG
             marks.append(f"\\draw[cyan,dashed] ({x0:.2f},{y0:.2f}) rectangle ({x1:.2f},{y1:.2f});")
         marks.append("\\end{scope}")
         guide_lines = "\n".join(marks)
-    fonts = "\n".join(FONTS[name] for name in THEME_FONTS[theme])
     return PREAMBLE % {"width": geo.width, "height": geo.height, "colors": color_lines,
-                       "fonts": fonts, "art": art, "body": "\n".join(body),
+                       "fonts": FONTS, "art": art, "body": "\n".join(body),
                        "guides": guide_lines}
 
 
-def variant_name(theme: str, mark: str) -> str:
-    """The name of the folder for the jackets of a theme and a mark."""
-    return f"{theme}-{mark}" if theme == "murmuration" and mark != "stroke" else theme
+def variant_name(mark: str) -> str:
+    """The name of the folder for the jackets with a mark."""
+    return "murmuration" if mark == "stroke" else f"murmuration-{mark}"
 
 
-def make_art(theme: str, geo: Geometry, number: int, count: int, colors: dict[str, RGB],
+def make_art(geo: Geometry, number: int, count: int, colors: dict[str, RGB],
              shelf_offset: float, plan: dict, parts: int, mark: str = "stroke") -> Canvas:
     if mark not in MARKS:
         raise ValueError(f"unknown mark: {mark}")
-    if theme == "murmuration":
-        draw = art_facets if mark == "facet" else art_murmuration
-        return draw(geo, number, count, colors, shelf_offset, keep_out_boxes(geo, plan, parts))
-    if theme == "monolith":
-        return art_monolith(geo, number, count, colors)
-    if theme == "sector":
-        return art_sector(geo, number, count, colors)
-    raise ValueError(f"unknown theme: {theme}")
+    draw = art_facets if mark == "facet" else art_murmuration
+    return draw(geo, number, count, colors, shelf_offset, keep_out_boxes(geo, plan, parts))
 
 
 # ---------------------------------------------------------------- ink measure
