@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Build the interior PDF of each volume of a series.
+
+    bin/build <series> [--volume N ...] [--tex-only] [--size PT/LEADING/LINES]
+
+<series> names a file in series/ (for example: worm, demo). The source is the
+EPUB that the series file points to. The script
+
+1. reads the EPUB and checks that it is the book that the series file
+   describes,
+2. writes the LaTeX files of each volume to build/<series>/vol-NN/,
+3. runs LuaLaTeX until the page numbers are stable (maximum 4 runs),
+4. checks each PDF against the limits of the Lulu 6 x 9 in hardcover with
+   dust jacket, and
+5. records the page counts in build/<series>/volumes.json, which
+   bin/build-jacket, bin/price and bin/shelf read.
+
+The exit code is 1 when a check fails.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from press import assemble, book as bookmod, series as seriesmod  # noqa: E402
+from press.epub import Epub  # noqa: E402
+
+TINYTEX = Path.home() / "Library/TinyTeX/bin/universal-darwin"
+PAGE = ("432", "648")          # 6 x 9 in, in points
+MIN_PAGES, MAX_PAGES = 24, 800
+
+
+def environment() -> dict[str, str]:
+    env = dict(os.environ)
+    if TINYTEX.is_dir():
+        env["PATH"] = f"{TINYTEX}:{env['PATH']}"
+    env["TEXINPUTS"] = f"{ROOT / 'tex'}//:" + env.get("TEXINPUTS", "")
+    return env
+
+
+def run_latex(folder: Path) -> tuple[bool, int]:
+    """Run LuaLaTeX until the .aux and .toc files stop changing."""
+    def state() -> str:
+        digest = hashlib.md5()
+        for name in ("vol.aux", "vol.toc"):
+            path = folder / name
+            if path.exists():
+                digest.update(path.read_bytes())
+        return digest.hexdigest()
+
+    last = ""
+    for run in range(1, 5):
+        result = subprocess.run(
+            ["lualatex", "-interaction=nonstopmode", "-halt-on-error", "vol.tex"],
+            cwd=folder, env=environment(), stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT)
+        (folder / "vol.stdout").write_bytes(result.stdout)
+        if result.returncode != 0:
+            return False, run
+        now = state()
+        if now == last:
+            return True, run
+        last = now
+    return True, 4
+
+
+def pdf_facts(pdf: Path) -> dict:
+    info = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True).stdout
+    pages = int(next((line.split()[1] for line in info.splitlines()
+                      if line.startswith("Pages:")), "0"))
+    sizes = subprocess.run(["pdfinfo", "-f", "1", "-l", str(pages), str(pdf)],
+                           capture_output=True, text=True).stdout
+    distinct = sorted({(line.split()[3], line.split()[5]) for line in sizes.splitlines()
+                       if line.startswith("Page") and "size:" in line})
+    fonts = subprocess.run(["pdffonts", str(pdf)], capture_output=True, text=True).stdout
+    not_embedded = 0
+    names = set()
+    for line in fonts.splitlines()[2:]:
+        cells = line.split()
+        if len(cells) >= 6:
+            names.add(cells[0].split("+")[-1])
+            if cells[-5] != "yes":
+                not_embedded += 1
+    return {"pages": pages, "sizes": distinct, "not_embedded": not_embedded,
+            "fonts": sorted(names)}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    parser.add_argument("series")
+    parser.add_argument("--volume", type=int, action="append",
+                        help="build only this volume (can repeat)")
+    parser.add_argument("--tex-only", action="store_true",
+                        help="write the LaTeX files and stop")
+    parser.add_argument("--size", help="type size, leading and lines, for example 11/14/37")
+    args = parser.parse_args()
+
+    series = seriesmod.load(args.series)
+    source = series.source_path()
+    if not source.exists():
+        print(f"The source file is missing: {source}")
+        print(f"Put your own EPUB copy of the book there, then run this again. "
+              f"See README.md, section 'The text'.")
+        return 2
+    layout = {}
+    if args.size:
+        size, leading, lines = args.size.split("/")
+        layout = {"size": float(size), "leading": float(leading), "lines": int(lines)}
+
+    print(f"Reading {source.name}")
+    book = bookmod.load(Epub(source), series.skip)
+    seriesmod.apply_labels(series, book)
+    chapters = book.chapters()
+    print(f"  {len(book.parts)} parts, {len(chapters)} chapters"
+          + (f", {len(book.skipped)} contents entries left out" if book.skipped else ""))
+    problems = seriesmod.check_structure(series, book)
+    if problems:
+        print("The source is not the book that the series file describes:")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 2
+
+    out_root = ROOT / "build" / series.name
+    out_root.mkdir(parents=True, exist_ok=True)
+    record_path = out_root / "volumes.json"
+    record = json.loads(record_path.read_text()) if record_path.exists() else {}
+    record.setdefault("volumes", {})
+    record["series"] = series.name
+    record["source_sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+
+    failed = False
+    wanted = [v for v in series.volumes if not args.volume or v.number in args.volume]
+    for volume in wanted:
+        folder = out_root / f"vol-{volume.number:02d}"
+        facts = assemble.write_volume(series, book, volume, folder, layout)
+        report = facts.pop("report")
+        label = f"Volume {volume.number}" + (f", {facts['title']}" if facts["title"] else "")
+        print(f"\n{label}: {facts['chapters']} chapters, {facts['words']:,} words")
+        if report.unknown:
+            print("  elements treated as plain containers: "
+                  + ", ".join(f"{k} x{v}" for k, v in report.unknown.most_common()))
+        if report.images:
+            print(f"  images left out: {report.images}")
+        if report.dropped_text:
+            print("  left out on request: "
+                  + ", ".join(f"{k} x{v}" for k, v in report.dropped_text.items()))
+        if report.invisible:
+            print("  invisible characters left out: "
+                  + ", ".join(f"{k} x{v}" for k, v in report.invisible.items()))
+        if report.straight_quotes:
+            print(f"  straight quotation marks made curly: {report.straight_quotes}")
+        entry = {**facts, "scene_breaks": report.scene_breaks, "tables": report.tables,
+                 "images": report.images}
+        if args.tex_only:
+            record["volumes"][str(volume.number)] = {**entry, "built": False}
+            continue
+
+        started = time.time()
+        ok, runs = run_latex(folder)
+        log_path = folder / "vol.log"
+        log = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+        counts = assemble.tex_log_counts(log)
+        print(f"  LuaLaTeX: {runs} runs, {time.time() - started:.0f} s")
+        if not ok:
+            failed = True
+            print(f"  FAIL  LuaLaTeX stopped. See {log_path.relative_to(ROOT)}")
+            for line in [ln for ln in log.splitlines() if ln.startswith("!")][:5]:
+                print(f"        {line}")
+            record["volumes"][str(volume.number)] = {**entry, "built": False}
+            continue
+
+        pdf = folder / "vol.pdf"
+        final = out_root / f"{series.name}-vol-{volume.number:02d}.pdf"
+        final.write_bytes(pdf.read_bytes())
+        pf = pdf_facts(final)
+        checks = [
+            (f"{pf['pages']} pages ({MIN_PAGES} to {MAX_PAGES}, even)",
+             MIN_PAGES <= pf["pages"] <= MAX_PAGES and pf["pages"] % 2 == 0),
+            (f"every page is 432 x 648 pt {pf['sizes']}", pf["sizes"] == [PAGE]),
+            ("all fonts embedded", pf["not_embedded"] == 0),
+            (f"no LaTeX errors ({counts['errors']})", counts["errors"] == 0),
+            (f"no undefined references ({counts['undefined']})", counts["undefined"] == 0),
+            (f"no missing characters ({counts['missing']})", counts["missing"] == 0),
+            (f"no line more than 2 pt too wide ({counts['wide']})", counts["wide"] == 0),
+        ]
+        for text, good in checks:
+            print(f"  {'ok  ' if good else 'FAIL'}  {text}")
+            failed = failed or not good
+        words_per_page = facts["words"] / max(1, pf["pages"])
+        print(f"  {words_per_page:.0f} words a page; fonts: {', '.join(pf['fonts'])}")
+        if pf["pages"] > MAX_PAGES:
+            print("  The volume is over Lulu's limit. Try a smaller type size "
+                  "(--size 11/14/37) or cut the volume in two in the series file.")
+        record["volumes"][str(volume.number)] = {
+            **entry, "built": True, "pages": pf["pages"],
+            "pdf": str(final.relative_to(ROOT)),
+            "checks_ok": all(good for _, good in checks),
+            "widow_notes": counts["widows"],
+        }
+
+    tmp = record_path.with_suffix(".json.part")
+    tmp.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(record_path)
+    if not args.tex_only:
+        built = [v for v in record["volumes"].values() if v.get("built")]
+        total = sum(v["pages"] for v in built)
+        print(f"\n{len(built)} of {len(series.volumes)} volumes built, {total:,} pages. "
+              f"Record: {record_path.relative_to(ROOT)}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

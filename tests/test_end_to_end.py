@@ -1,0 +1,85 @@
+"""Build the synthetic serial from its EPUB to checked PDFs and jackets."""
+from __future__ import annotations
+
+import json
+import subprocess
+
+import pytest
+
+from conftest import ROOT, load_tool, needs_tex
+
+pytestmark = [needs_tex, pytest.mark.slow]
+
+
+def run(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([str(ROOT / "bin" / args[0]), *args[1:]], cwd=ROOT,
+                          capture_output=True, text=True, check=False)
+
+
+@pytest.fixture(scope="module")
+def built():
+    assert run("make-fixture").returncode == 0
+    result = run("build", "fixture")
+    assert result.returncode == 0, result.stdout[-2000:]
+    return json.loads((ROOT / "build/fixture/volumes.json").read_text())
+
+
+def test_interiors_pass_their_checks(built):
+    volumes = built["volumes"]
+    assert set(volumes) == {"1", "2"}
+    for volume in volumes.values():
+        assert volume["built"] and volume["checks_ok"]
+        assert volume["pages"] % 2 == 0 and 24 <= volume["pages"] <= 800
+    assert volumes["1"]["title"] == "Kindling"
+    assert volumes["2"]["range"] == "Arcs 4\u2013Epilogue"
+
+
+def test_text_check_passes(built):
+    result = run("check-text", "fixture")
+    assert result.returncode == 0, result.stdout
+
+
+def test_text_check_fails_when_a_page_is_missing(built):
+    """The control: the check must see a missing page."""
+    result = run("check-text", "fixture", "--volume", "1", "--omit-page", "20")
+    assert result.returncode == 1
+    assert "FAIL" in result.stdout
+
+
+def test_build_stops_on_a_source_that_is_not_the_book(built, tmp_path):
+    series = (ROOT / "series" / "fixture.toml").read_text(encoding="utf-8")
+    wrong = tmp_path / "wrong.toml"
+    wrong.write_text(series.replace('"Lattice"', '"Not This"')
+                     .replace("source/fixture/fixture.epub",
+                              str(ROOT / "source/fixture/fixture.epub")), encoding="utf-8")
+    result = run("build", str(wrong), "--tex-only")
+    assert result.returncode == 2
+    assert "part 3" in result.stdout
+
+
+@pytest.mark.parametrize("theme", ["murmuration", "monolith", "sector"])
+def test_jackets_pass_their_checks(built, theme):
+    result = run("build-jacket", "fixture", "--theme", theme, "--offline")
+    assert result.returncode == 0, result.stdout
+    assert result.stdout.count("ok  ") == 10
+    assert "FAIL" not in result.stdout
+
+
+def test_ink_check_fails_when_type_leaves_the_live_area(built, tmp_path):
+    """The control for the jacket check: make the live areas too small, and
+    the same type must fail."""
+    from press import jacket
+    tool = load_tool("build-jacket")
+    geo = jacket.geometry_from_spine(60.0)
+    text = jacket.JacketText(series="Fixture Serial", author="Nobody", number=1, roman="I",
+                             count=2, title="Kindling", range_text="Arcs 1\u20133", parts=[],
+                             volumes=[("I", "Kindling", ""), ("II", "Threshold", "")],
+                             notice=["A test book."])
+    colors = jacket.palette("monolith", 1, 2)
+    tex = jacket.jacket_tex("monolith", geo, text, colors, None)
+    good, _ = tool.ink_check(tmp_path, tex, geo)
+    assert good
+    geo.front_live = (geo.front_live[0], geo.front_live[0] + 40.0)
+    bad, message = tool.ink_check(tmp_path, tex, geo)
+    assert not bad
+    assert "outside" in message

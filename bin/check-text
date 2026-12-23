@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Compare the text of each built volume with the text of the source.
+
+    bin/check-text <series> [--volume N] [--omit-page N]
+
+The check answers one question: did the layout drop a word, print a word two
+times, or print a wrong character? It reads the source EPUB with a walk of its
+own (press/assemble.py plain_text, which shares no code with the LaTeX
+converter) and reads the PDF with pdftotext, without the running heads and the
+page numbers. It then counts each letter and each digit. The two counts must
+be the same.
+
+The pages before the first page 1 (title, notice, contents) and the colophon
+are not part of the count. The class adds these words to the body, and the
+check expects them: the label and the title of each part on its divider page,
+the title of the part above each chapter head, the chapter heads, and the
+number of a list item.
+
+--omit-page N leaves page N of the PDF out of the count. Use it to see that
+the check fails when text is missing.
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import re
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from press import assemble, book as bookmod, series as seriesmod  # noqa: E402
+from press.book import display_title  # noqa: E402
+from press.epub import Epub  # noqa: E402
+from press.latex import is_scene_break  # noqa: E402
+
+# Crop box in points from the top left corner: x, y, width, height. The head
+# is at 47 pt and the text starts at 62 pt. The folio of a chapter opening is
+# below 600 pt.
+CROP_BODY = (0, 56, 432, 536)
+
+
+def letters(text: str) -> collections.Counter:
+    """Count letters and digits, without case and without accents that a PDF
+    can store as separate marks."""
+    text = unicodedata.normalize("NFKD", text)
+    return collections.Counter(c.lower() for c in text if c.isalnum())
+
+
+def pdf_pages(pdf: Path) -> int:
+    info = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True, check=True)
+    return int(next(line.split()[1] for line in info.stdout.splitlines()
+                    if line.startswith("Pages:")))
+
+
+def page_text(pdf: Path, page: int) -> str:
+    x, y, width, height = CROP_BODY
+    result = subprocess.run(
+        ["pdftotext", "-r", "72", "-x", str(x), "-y", str(y), "-W", str(width),
+         "-H", str(height), "-f", str(page), "-l", str(page), "-enc", "UTF-8",
+         str(pdf), "-"], check=True, capture_output=True)
+    return result.stdout.decode("utf-8")
+
+
+def front_matter_pages(pdf: Path) -> int:
+    """The number of pages before the body. The class writes it to
+    vol.frontpages when it starts the body."""
+    note = pdf.parent / f"vol-{pdf.stem.rsplit('-', 1)[-1]}" / "vol.frontpages"
+    if not note.exists():
+        raise SystemExit(f"{note} is missing. Run bin/build first.")
+    return int(note.read_text().strip())
+
+
+def expected_additions(series, parts) -> str:
+    """Words that the class prints in the body and the source does not have."""
+    out: list[str] = []
+    for part in parts:
+        if part.title or part.label:
+            out.append(part.label)
+            out.append(part.title)
+        for chapter in part.chapters:
+            out.append(part.title)                    # above the chapter head
+            out.append(display_title(part, chapter))  # the chapter head
+    return " ".join(out)
+
+
+def source_text(series, parts) -> tuple[str, int]:
+    """The text of the chapters, and the count of ornament paragraphs that the
+    class prints as its own mark."""
+    drop = set(series.drop_types)
+    texts: list[str] = []
+    breaks = 0
+    for part in parts:
+        for chapter in part.chapters:
+            text = assemble.plain_text(chapter.body, drop)
+            kept = []
+            for line in text.split("\n"):
+                if is_scene_break(line.replace("\u00a0", " ").strip()):
+                    breaks += 1
+                    continue
+                kept.append(line)
+            texts.append("\n".join(kept))
+    return "\n".join(texts), breaks
+
+
+def list_numbers(parts, drop: set[str]) -> str:
+    """The class prints '1.', '2.' in front of the items of a numbered list."""
+    out = []
+    for part in parts:
+        for chapter in part.chapters:
+            for ol in chapter.body.findall("ol"):
+                items = [c for c in ol.children if not isinstance(c, str) and c.tag == "li"]
+                out.extend(str(i) for i in range(1, len(items) + 1))
+    return " ".join(out)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    parser.add_argument("series")
+    parser.add_argument("--volume", type=int, action="append")
+    parser.add_argument("--omit-page", type=int,
+                        help="leave this PDF page out (the check must then fail)")
+    args = parser.parse_args()
+
+    series = seriesmod.load(args.series)
+    record_path = ROOT / "build" / series.name / "volumes.json"
+    if not record_path.exists():
+        print(f"No build record. Run: bin/build {series.name}")
+        return 2
+    record = json.loads(record_path.read_text())
+    book = bookmod.load(Epub(series.source_path()), series.skip)
+    seriesmod.apply_labels(series, book)
+    failed = False
+    for volume in series.volumes:
+        if args.volume and volume.number not in args.volume:
+            continue
+        entry = record["volumes"].get(str(volume.number))
+        if not entry or not entry.get("built"):
+            print(f"Volume {volume.number}: not built")
+            failed = True
+            continue
+        pdf = ROOT / entry["pdf"]
+        parts = seriesmod.cut(series, book, volume)
+        total = pdf_pages(pdf)
+        front = front_matter_pages(pdf)
+        last_body = total - 2                      # colophon and one empty page
+        pdf_text = []
+        for page in range(front + 1, last_body + 1):
+            if page == args.omit_page:
+                continue
+            pdf_text.append(page_text(pdf, page))
+        got = letters("\n".join(pdf_text))
+        text, breaks = source_text(series, parts)
+        want = letters(text)
+        want.update(letters(expected_additions(series, parts)))
+        want.update(letters(list_numbers(parts, set(series.drop_types))))
+        missing = want - got
+        extra = got - want
+        n_want = sum(want.values())
+        label = f"Volume {volume.number}"
+        if not missing and not extra:
+            print(f"  ok    {label}: the PDF shows the same {n_want:,} letters and digits "
+                  f"as the source ({last_body - front} body pages, {breaks} break marks)")
+        else:
+            failed = True
+            print(f"  FAIL  {label}: {sum(missing.values()):,} characters of the source are "
+                  f"not in the PDF, {sum(extra.values()):,} characters of the PDF are not "
+                  f"in the source")
+            if missing:
+                print("        missing: " + " ".join(f"{c}x{n}" for c, n in missing.most_common(24)))
+            if extra:
+                print("        extra:   " + " ".join(f"{c}x{n}" for c, n in extra.most_common(24)))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

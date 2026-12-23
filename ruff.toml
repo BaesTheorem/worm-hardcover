@@ -1,0 +1,13 @@
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "RUF", "PLW", "PIE", "FURB"]
+# PLW2901: a loop that cleans its own variable is clear in these short scripts.
+ignore = ["PLW2901"]
+# The en dash of "Arcs 1–5" is in comments on purpose.
+allowed-confusables = ["–"]
+
+[lint.isort]
+combine-as-imports = true
+known-first-party = ["press", "conftest"]

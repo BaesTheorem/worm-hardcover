@@ -1,0 +1,43 @@
+# The demonstration series: a public-domain novel in three volumes.
+#
+# The text is "The Count of Monte Cristo" by Alexandre Dumas, in the edition
+# of Standard Ebooks (public domain, CC0 production). It was a serial too:
+# the Journal des Débats printed it in 139 parts from 1844 to 1846. Get the
+# file with bin/fetch-demo. All checks and all pictures of pages in this
+# repository come from this text.
+
+[series]
+title = "The Count of Monte Cristo"
+author = "Alexandre Dumas"
+source = "source/demo/monte-cristo.epub"
+part_word = "Chapter"
+volume_title_rule = "none"
+# Contents entries that are not part of the story.
+skip = ["^titlepage", "^imprint", "^colophon", "^uncopyright", "^endnotes", "^halftitle"]
+# The marks that point to the endnotes, which this edition leaves out.
+drop_types = ["noteref"]
+notice = [
+  "The Count of Monte Cristo was first published as a serial in the Journal des Débats from 1844 to 1846. This text is the English translation that Chapman and Hall published in 1846, as prepared by Standard Ebooks. The text and the Standard Ebooks edition are in the public domain.",
+  "This edition leaves out the endnotes of the Standard Ebooks edition.",
+]
+
+[layout]
+toc_columns = 1
+
+[[volume]]
+chapters = [1, 39]
+title = "Marseilles"
+
+[[volume]]
+chapters = [40, 78]
+title = "Paris"
+
+[[volume]]
+chapters = [79, 117]
+title = "The Fifth of October"
+
+[jacket]
+theme = "murmuration"
+linen = "navy"
+foil = "white"
+estimate_pages = [560, 590, 560]

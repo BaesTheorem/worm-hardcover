@@ -1,0 +1,23 @@
+# A synthetic serial for tests. bin/make-fixture writes the source file.
+# The prose is random words; the structure is that of a web serial.
+
+[series]
+title = "Fixture Serial"
+author = "Nobody"
+source = "source/fixture/fixture.epub"
+part_word = "Arc"
+volume_title_rule = "first-part"
+expect_parts = ["Kindling", "Undertow", "Lattice", "Threshold", "Ballast", "Afterglow"]
+notice = ["A test book. The prose is random words."]
+
+[layout]
+toc_columns = 3
+
+[[volume]]
+parts = [1, 3]
+
+[[volume]]
+parts = [4, 6]
+
+[jacket]
+theme = "murmuration"

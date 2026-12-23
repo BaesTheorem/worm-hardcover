@@ -1,0 +1,95 @@
+# Worm, by Wildbow, in ten volumes.
+#
+# This file holds no text of the serial. It holds the cut into volumes, the
+# names of the arcs (to check that the source is complete), and the words that
+# go on the jackets. The text comes from your own EPUB copy: see README.md,
+# section "The text".
+#
+# The cut into ten volumes comes from a reader who printed a set in 2024:
+# https://www.reddit.com/r/Parahumans/comments/1cz1i1h/
+# The word counts are from that same cut and are used only for estimates.
+
+[series]
+title = "Worm"
+author = "Wildbow"
+source = "source/worm.epub"
+part_word = "Arc"
+# A volume takes the name of its first arc.
+volume_title_rule = "first-part"
+# Part 31 of the source is the epilogue arc.
+part_labels = { "31" = "Epilogue" }
+expect_parts = [
+  "Gestation", "Insinuation", "Agitation", "Shell", "Hive",
+  "Tangle", "Buzz", "Extermination",
+  "Sentinel", "Parasite", "Infestation",
+  "Plague", "Snare", "Prey",
+  "Colony", "Monarch",
+  "Migration", "Queen", "Scourge",
+  "Chrysalis", "Imago", "Cell",
+  "Drone", "Crushed", "Scarab",
+  "Sting", "Extinction", "Cockroaches",
+  "Venom", "Speck", "Teneral",
+]
+notice = [
+  "Worm is a web serial by Wildbow. The author published it from June 2011 to November 2013 at parahumans.wordpress.com, where it is free to read.",
+  "The text is the copyright of the author. All rights stay with the author.",
+  "This book is one private copy, made by a reader for the reader's own shelf. It is not an edition. It is not for sale, and no person can copy it or give out its files. The author hopes to publish the story and does not give out copies of it.",
+  "If you read this copy and the story is worth something to you, support the author.",
+]
+
+[layout]
+size = 11.5
+leading = 14.5
+lines = 36
+paragraphs = "indent"
+toc_columns = 3
+
+[[volume]]
+parts = [1, 5]
+words = 153000
+
+[[volume]]
+parts = [6, 8]
+words = 143000
+
+[[volume]]
+parts = [9, 11]
+words = 157000
+
+[[volume]]
+parts = [12, 14]
+words = 192000
+
+[[volume]]
+parts = [15, 16]
+words = 170000
+
+[[volume]]
+parts = [17, 19]
+words = 196000
+
+[[volume]]
+parts = [20, 22]
+words = 159000
+
+[[volume]]
+parts = [23, 25]
+words = 157000
+
+[[volume]]
+parts = [26, 28]
+words = 180000
+
+[[volume]]
+parts = [29, 31]
+words = 166000
+
+[jacket]
+theme = "murmuration"
+linen = "black"
+foil = "white"
+# The back flap. The jacket has no summary and no words from the story.
+notice = [
+  "Worm is a web serial by Wildbow. The author published it from June 2011 to November 2013 at parahumans.wordpress.com, where it is free to read.",
+  "This is one private copy, made by a reader for the reader's own shelf. It is not an edition, and it is not for sale. All rights stay with the author.",
+]

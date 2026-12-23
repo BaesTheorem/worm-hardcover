@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Make a picture of two facing pages of a built volume.
+
+    bin/spread <series> [--volume N] --page P [--out FILE.png]
+
+P is a page of the PDF, counted from 1. The picture shows the spread that
+holds it: an even page on the left and the odd page after it on the right,
+as in the bound book. Page 1 stands alone on the right.
+
+The result goes to build/<series>/spreads/. Use it to read a build before a
+proof copy: chapter openings, the contents pages, a page with a table.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from press import series as seriesmod  # noqa: E402
+
+TINYTEX = Path.home() / "Library/TinyTeX/bin/universal-darwin"
+PAGE_W, PAGE_H = 432.0, 648.0
+MARGIN = 30.0
+
+SHEET = r"""\documentclass{article}
+\usepackage[paperwidth=%(width).2fbp,paperheight=%(height).2fbp,margin=0pt]{geometry}
+\usepackage{graphicx}
+\usepackage{tikz}
+\pagestyle{empty}
+\setlength\parindent{0pt}
+\definecolor{ground}{HTML}{D9D9D6}
+\definecolor{paper}{HTML}{FBF9F3}
+\begin{document}%%
+\noindent\begin{tikzpicture}[x=1bp,y=1bp,inner sep=0pt,outer sep=0pt]
+\useasboundingbox (0,0) rectangle (%(width).2f,%(height).2f);
+\fill[ground] (0,0) rectangle (%(width).2f,%(height).2f);
+%(body)s
+\end{tikzpicture}%%
+\end{document}
+"""
+
+
+def environment() -> dict[str, str]:
+    env = dict(os.environ)
+    if TINYTEX.is_dir():
+        env["PATH"] = f"{TINYTEX}:{env['PATH']}"
+    return env
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    parser.add_argument("series")
+    parser.add_argument("--volume", type=int, default=1)
+    parser.add_argument("--page", type=int, required=True)
+    parser.add_argument("--out")
+    args = parser.parse_args()
+
+    series = seriesmod.load(args.series)
+    record_path = ROOT / "build" / series.name / "volumes.json"
+    if not record_path.exists():
+        print(f"No build record. Run: bin/build {series.name}")
+        return 2
+    entry = json.loads(record_path.read_text())["volumes"].get(str(args.volume), {})
+    if not entry.get("built"):
+        print(f"Volume {args.volume} is not built. Run: bin/build {series.name} "
+              f"--volume {args.volume}")
+        return 2
+    pdf = ROOT / entry["pdf"]
+    pages = entry["pages"]
+    if not 1 <= args.page <= pages:
+        print(f"Volume {args.volume} has {pages} pages.")
+        return 2
+    left = args.page - (args.page % 2)        # the even page of the spread, or 0
+    right = left + 1
+
+    body = []
+    x = MARGIN
+    for number in (left, right):
+        if 1 <= number <= pages:
+            body.append(f"\\fill[paper] ({x:.2f},{MARGIN:.2f}) rectangle "
+                        f"({x + PAGE_W:.2f},{MARGIN + PAGE_H:.2f});")
+            body.append(f"\\node[anchor=south west] at ({x:.2f},{MARGIN:.2f}) "
+                        f"{{\\includegraphics[page={number}]{{{pdf}}}}};")
+        x += PAGE_W
+    body.append(f"\\draw[black!25,line width=0.5bp] ({MARGIN + PAGE_W:.2f},{MARGIN:.2f}) -- "
+                f"({MARGIN + PAGE_W:.2f},{MARGIN + PAGE_H:.2f});")
+
+    folder = ROOT / "build" / series.name / "spreads"
+    work = folder / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    name = f"{series.name}-vol-{args.volume:02d}-p{max(left, 1):03d}"
+    (work / f"{name}.tex").write_text(SHEET % {
+        "width": 2 * PAGE_W + 2 * MARGIN, "height": PAGE_H + 2 * MARGIN,
+        "body": "\n".join(body)}, encoding="utf-8")
+    result = subprocess.run(["lualatex", "-interaction=nonstopmode", "-halt-on-error",
+                             f"{name}.tex"], cwd=work, env=environment(),
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    if result.returncode != 0:
+        print(f"LuaLaTeX stopped. See {(work / (name + '.log')).relative_to(ROOT)}")
+        return 1
+    out = Path(args.out).resolve() if args.out else folder / f"{name}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["pdftoppm", "-png", "-singlefile", "-scale-to-x", "1800", "-scale-to-y",
+                    "-1", str(work / f"{name}.pdf"), str(out.with_suffix(""))],
+                   capture_output=True, check=False)
+    print(out.relative_to(ROOT) if out.is_relative_to(ROOT) else out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

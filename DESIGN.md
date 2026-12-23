@@ -1,0 +1,129 @@
+# Design
+
+The design of the set: the page, the type, the parts of a volume, the jacket
+and the binding. `tex/serialbook.cls` and `press/jacket.py` are the source of
+each number here.
+
+## Aim
+
+Readers know a web serial as a long column on a screen, with a chapter number
+at the top and an ornament between scenes. This design gives the serial the
+page of a novel: a serif face at a book size, indents in place of blank lines,
+and a new page for each chapter. It keeps the chapter numbers of the serial
+("1.3") and the names of the arcs.
+
+The ten spines make one picture on the shelf.
+
+## Page
+
+- Trim size: 6 x 9 in (432 x 648 pt).
+- Type area: 315 pt wide, 36 lines of 14.5 pt.
+- Inside margin: 72 pt (1 in). A glued block of 500 to 650 pages does not open
+  flat, and a narrow inside margin puts the text in the curve.
+- Outside margin: 45 pt. Upper margin: 62 pt to the first line.
+- Running head 15 pt above the type area. Folio in the head, at the outside
+  edge. A chapter opening has no head and has its folio at the foot.
+- Pages are black on cream paper. No page has bleed.
+
+## Type
+
+- Text: EB Garamond 11.5 on 14.5 pt, with old-style figures. Microtype sets
+  the protrusion and the font expansion.
+- A paragraph has a 1.25 em indent and no blank line before it. The first
+  paragraph after a head or a scene break has no indent.
+  (`paragraphs = "block"` in a series file gives blank lines and no indents,
+  as on the web.)
+- Emphasis of the source stays as it is: italic, bold, underline, strike.
+- Monospace: Inconsolata. Characters that EB Garamond does not have come from
+  Libertinus Serif, STIX Two, New Computer Modern and FreeSerif, in that
+  order. A missing character fails the build.
+- Hyphens: on, but no hyphen in a word that starts with a capital letter.
+  lua-widow-control removes widows and orphans.
+- A line can end after a long dash between two words.
+
+## Parts of a volume
+
+| Page | Content |
+| --- | --- |
+| i | Half title: the title of the series |
+| ii | The volumes of the set, with this volume marked |
+| iii | Title page: series, volume numeral, volume title, range of arcs, author |
+| iv | Notice: where the text comes from, who owns it, what this copy is |
+| v | Contents: one line for each arc, with its chapters in three columns |
+| 1 | First arc divider. Arabic page numbers start here |
+| last | Colophon: the next volume, the typeface, the tools |
+
+- An arc starts with a divider on a right page: the label in small capitals
+  ("ARC 1") and the name of the arc below it. The back of the divider is
+  empty.
+- A chapter starts on a new page, 9 lines down: the name of the arc in small
+  capitals, then the chapter number in large lining figures.
+- A scene break is one small square in the center of a line. Each ornament of
+  the source (a square, asterisks, a row of dashes, a rule) becomes this
+  square. A paragraph that holds only a dash or an ellipsis is speech and
+  stays as it is.
+- Running heads: series title and volume numeral on the left page, arc and
+  chapter on the right page.
+- The page count of a volume is an even number.
+
+## Jacket
+
+The jacket carries labels only: the title, the author, the volume numeral, the
+volume title, the range of arcs, the names of the arcs in the volume (back
+cover), the volumes of the set (front flap) and a notice that the book is one
+private copy (back flap). It has no summary, no quotation and no picture of a
+character or a scene.
+
+Three directions are built. The pick is open.
+
+| | Murmuration | Monolith | Sector |
+| --- | --- | --- | --- |
+| Mood | A flock at dusk, seen from far away | One flat block of color | A bright instrument panel |
+| Display type | TeX Gyre Heros Condensed Bold, capitals | Cormorant Garamond Medium | Montserrat ExtraBold |
+| Text type | EB Garamond | Cormorant Garamond | Montserrat |
+| Ground | `#0E1014` | `#1D2C7E` | one color for each volume |
+| Accent | one color for each volume | white | white |
+| Art | a flight path of 7,200 marks, different for each volume | none | a dial with ten sectors |
+| Spines as a set | one band of marks crosses all ten | the numerals step down | ten colors in the order of the color circle |
+| Reference | Penguin Clothbound Classics: one motif system across a shelf | Fitzcarraldo Editions | the Marber grid of 1960s Penguin crime covers |
+
+Color tokens, the same names in each direction:
+
+| Token | Use |
+| --- | --- |
+| `ground` | the full jacket |
+| `ink` | titles and text |
+| `dim` | second-level labels: author, ranges, heads of lists |
+| `accent` | the volume numeral, the marked volume, the art |
+
+The colors for the volumes come from OKLCH ramps, so that the steps look equal
+and each color has the same lightness. Murmuration: lightness 0.80, chroma
+0.12, hue 195° to 15° through blue and magenta. Sector: lightness 0.64, chroma
+0.16, hue 28° to 140° through magenta and blue. The two ramps go around
+yellow. No gradient, no shadow, no texture image: each mark is a vector line
+of one flat color.
+
+Layout rules for all directions:
+
+- All type stays inside the live areas of Lulu's template. The build measures
+  the ink.
+- A title that fits across the spine sits across it. A longer title reads from
+  the top down.
+- The back cover leaves the barcode area of the template empty.
+- The smallest type is 6.5 pt, in capitals with wide spacing.
+
+## Binding
+
+- Lulu hardcover, linen wrap with dust jacket, US Trade.
+- Interior: black and white standard, 60# cream paper.
+- Jacket finish: matte.
+- Linen and foil for the Worm set: black linen, white foil
+  (`series/worm.toml`, table `[jacket]`).
+
+## Open items
+
+- The pick of the jacket direction.
+- No proof copy exists. Margins, type size and the colors of the jacket need a
+  look at one printed volume before the other nine are ordered.
+- The page counts of the Worm volumes are estimates until the interiors are
+  built.

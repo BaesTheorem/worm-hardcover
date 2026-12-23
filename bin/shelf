@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Show the set as it will stand on a shelf.
+
+    bin/shelf <series> [--theme NAME]
+
+The script reads the jackets that bin/build-jacket wrote and makes two
+pictures in build/<series>/jackets/<theme>/:
+
+    shelf.png    the spines of all volumes side by side, at true proportions
+    fronts.png   the front covers of all volumes in rows of five
+
+The pictures show each spine and each front cover as cut at the trim lines.
+Use them to judge the set as a whole: the spine of one volume looks different
+when nine more stand next to it.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from press import jacket, series as seriesmod  # noqa: E402
+
+TINYTEX = Path.home() / "Library/TinyTeX/bin/universal-darwin"
+GROUND = "D9D9D6"
+
+PAGE = r"""\documentclass{article}
+\usepackage[paperwidth=%(width).2fbp,paperheight=%(height).2fbp,margin=0pt]{geometry}
+\usepackage{graphicx}
+\usepackage{tikz}
+\pagestyle{empty}
+\setlength\parindent{0pt}
+\definecolor{ground}{HTML}{%(ground)s}
+\begin{document}%%
+\noindent\begin{tikzpicture}[x=1bp,y=1bp,inner sep=0pt,outer sep=0pt]
+\useasboundingbox (0,0) rectangle (%(width).2f,%(height).2f);
+\fill[ground] (0,0) rectangle (%(width).2f,%(height).2f);
+%(body)s
+\end{tikzpicture}%%
+\end{document}
+"""
+
+
+def environment() -> dict[str, str]:
+    env = dict(os.environ)
+    if TINYTEX.is_dir():
+        env["PATH"] = f"{TINYTEX}:{env['PATH']}"
+    return env
+
+
+def piece(pdf: Path, box: tuple[float, float, float, float], x: float, y: float) -> str:
+    x0, y0, x1, y1 = box
+    return (f"\\node[anchor=south west] at ({x:.2f},{y:.2f}) {{\\includegraphics["
+            f"viewport={x0:.2f} {y0:.2f} {x1:.2f} {y1:.2f},clip]{{{pdf}}}}};")
+
+
+def render(folder: Path, name: str, width: float, height: float, body: list[str],
+           pixels: int) -> Path | None:
+    work = folder / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / f"{name}.tex").write_text(PAGE % {"width": width, "height": height,
+                                              "ground": GROUND, "body": "\n".join(body)},
+                                      encoding="utf-8")
+    result = subprocess.run(["lualatex", "-interaction=nonstopmode", "-halt-on-error",
+                             f"{name}.tex"], cwd=work, env=environment(),
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode != 0:
+        print(f"LuaLaTeX stopped. See {(work / (name + '.log')).relative_to(ROOT)}")
+        return None
+    (folder / f"{name}.pdf").write_bytes((work / f"{name}.pdf").read_bytes())
+    subprocess.run(["pdftoppm", "-png", "-singlefile", "-scale-to-x", str(pixels),
+                    "-scale-to-y", "-1", str(folder / f"{name}.pdf"), str(folder / name)],
+                   capture_output=True)
+    return folder / f"{name}.png"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    parser.add_argument("series")
+    parser.add_argument("--theme", choices=jacket.THEMES)
+    args = parser.parse_args()
+    series = seriesmod.load(args.series)
+    theme = args.theme or series.jacket.get("theme", "murmuration")
+    folder = ROOT / "build" / series.name / "jackets" / theme
+    index_path = folder / "jackets.json"
+    if not index_path.exists():
+        print(f"No jackets in the theme '{theme}'. Run: bin/build-jacket {series.name} "
+              f"--theme {theme}")
+        return 2
+    index = json.loads(index_path.read_text())
+    numbers = sorted(int(n) for n in index)
+    missing = [v.number for v in series.volumes if v.number not in numbers]
+    if missing:
+        print(f"Note: no jacket for volume {', '.join(str(n) for n in missing)}.")
+
+    # ---- the spines, side by side
+    margin, gap = 40.0, 1.2
+    x = margin
+    body = []
+    tall = 0.0
+    for n in numbers:
+        entry = index[str(n)]
+        s0, s1 = entry["spine"]
+        y0, y1 = entry["trim_y"]
+        body.append(piece(ROOT / entry["pdf"], (s0, y0, s1, y1), x, margin))
+        x += (s1 - s0) + gap
+        tall = max(tall, y1 - y0)
+    shelf = render(folder, "shelf", x - gap + margin, tall + 2 * margin, body, 1800)
+
+    # ---- the front covers, in rows of five
+    columns = min(5, len(numbers))
+    rows = -(-len(numbers) // columns)
+    f0, f1 = index[str(numbers[0])]["front"]
+    wide = f1 - f0
+    pad = 26.0
+    body = []
+    for position, n in enumerate(numbers):
+        entry = index[str(n)]
+        a, b = entry["front"]
+        y0, y1 = entry["trim_y"]
+        column, row = position % columns, position // columns
+        body.append(piece(ROOT / entry["pdf"], (a, y0, b, y1),
+                          margin + column * (wide + pad),
+                          margin + (rows - 1 - row) * (tall + pad)))
+    fronts = render(folder, "fronts", 2 * margin + columns * wide + (columns - 1) * pad,
+                    2 * margin + rows * tall + (rows - 1) * pad, body, 2000)
+    if shelf is None or fronts is None:
+        return 1
+    print(shelf.relative_to(ROOT))
+    print(fronts.relative_to(ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

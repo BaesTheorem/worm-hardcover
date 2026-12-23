@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Show what Lulu charges to print each volume of a series.
+
+    bin/price <series> [--offline]
+
+The page counts come from build/<series>/volumes.json. A volume that is not
+built gets an estimate from the word count in the series file, and its line
+says so. The script asks Lulu's public price service for the cost of one
+copy of each volume: 6 x 9 in, black and white, standard quality, 60# cream
+paper, linen wrap with dust jacket. The linen and the foil color come from
+the [jacket] table of the series file; they do not change the price.
+
+Shipping and tax are not part of the result. --offline uses the formula that
+fit Lulu's prices on 2026-12-23 ($14.99 for each book plus $0.025 for each
+page) and marks the result.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from press import series as seriesmod  # noqa: E402
+
+GRAPHQL = "https://api.lulu.com/graphql/"
+QUERY = ("query manufacturingCost($podPackageId: String!, $pageCount: Int!, "
+         "$currency: CurrencyEnum) { manufacturingCost(podPackageId: $podPackageId, "
+         "pageCount: $pageCount, currency: $currency) { amount currency } }")
+LINEN = {"black": "B", "forest": "F", "gray": "G", "navy": "N", "red": "R", "tan": "T"}
+FOIL = {"black": "B", "gold": "G", "white": "W"}
+FINISH = {"matte": "M", "glossy": "G"}
+
+
+def package_id(jacket: dict) -> str:
+    """Lulu's name for the product. The last three letters are the finish of
+    the jacket, the color of the linen and the color of the foil."""
+    try:
+        tail = (FINISH[jacket.get("finish", "matte")] + LINEN[jacket.get("linen", "black")]
+                + FOIL[jacket.get("foil", "gold")])
+    except KeyError as error:
+        raise SystemExit(f"The series file names a jacket option that Lulu does not "
+                         f"have: {error}. Linen: {', '.join(LINEN)}. Foil: {', '.join(FOIL)}. "
+                         f"Finish: {', '.join(FINISH)}.") from None
+    return f"0600X0900.BW.STD.LW.060UC444.{tail}"
+
+
+def formula(pages: int) -> float:
+    return round(14.99 + 0.025 * pages, 2)
+
+
+def lulu_cost(package: str, pages: int, timeout: float = 25.0) -> float | None:
+    body = json.dumps({"operationName": "manufacturingCost", "query": QUERY,
+                       "variables": {"podPackageId": package, "pageCount": pages,
+                                     "currency": "USD"}}).encode()
+    request = urllib.request.Request(GRAPHQL, data=body, headers={
+        "Content-Type": "application/json", "User-Agent": "Mozilla/5.0",
+        "Origin": "https://www.lulu.com"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = json.loads(response.read())
+        return float(data["data"]["manufacturingCost"]["amount"])
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def load_jacket_tool():
+    """bin/build-jacket holds the rule for page counts. Use the same rule."""
+    path = str(ROOT / "bin" / "build-jacket")
+    loader = importlib.machinery.SourceFileLoader("build_jacket", path)
+    spec = importlib.util.spec_from_loader("build_jacket", loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    parser.add_argument("series")
+    parser.add_argument("--offline", action="store_true")
+    args = parser.parse_args()
+    series = seriesmod.load(args.series)
+    record_path = ROOT / "build" / series.name / "volumes.json"
+    record = json.loads(record_path.read_text()) if record_path.exists() else {}
+    facts = load_jacket_tool().volume_facts(series, record, False)
+    package = package_id(series.jacket)
+    print(f"{series.title}: one copy of each volume, {package}")
+    total = 0.0
+    pages_total = 0
+    from_formula = 0
+    for f in facts:
+        if not f["pages"]:
+            print(f"  {f['roman']:>5}  no page count and no word count")
+            continue
+        cost = None if args.offline else lulu_cost(package, f["pages"])
+        mark = ""
+        if cost is None:
+            cost = formula(f["pages"])
+            from_formula += 1
+            mark = "  (formula)"
+        total += cost
+        pages_total += f["pages"]
+        kind = "estimate" if f["estimate"] else "built"
+        print(f"  {f['roman']:>5}  {f['title'] or '':<22} {f['pages']:>4} pages ({kind:<8}) "
+              f"${cost:>6.2f}{mark}")
+    print(f"  {'':>5}  {'Total':<22} {pages_total:>4} pages            ${total:>6.2f}")
+    if from_formula:
+        print(f"{from_formula} prices are from the formula of 2026-12-23, not from Lulu.")
+    if any(f["estimate"] for f in facts):
+        print("Lines marked 'estimate' use page counts from word counts. "
+              f"Run bin/build {series.name} for true counts.")
+    print("Shipping and tax are not part of these numbers.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

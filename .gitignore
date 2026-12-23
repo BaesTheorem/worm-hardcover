@@ -1,0 +1,13 @@
+# The books. A source text and a built book are never part of this repository.
+source/
+build/
+*.epub
+*.mobi
+*.azw3
+
+# Python and tools
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store

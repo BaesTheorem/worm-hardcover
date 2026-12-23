@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Write a synthetic EPUB for tests: source/fixture/fixture.epub.
+
+    bin/make-fixture [--words N] [--seed N] [--out PATH]
+
+The file has the structure of a web serial that was packed as an EPUB 3 book:
+a nested contents list (arcs, then chapters), one title page for each arc, and
+chapters with the markup that such books use (scene breaks as centered
+symbols, underline as a styled span, indented and centered paragraphs). The
+prose is random words. It has every construct that press/latex.py handles,
+and some that it does not know, so that a test can see each path.
+
+--words sets the word count of the whole book (default 24,000). Use a large
+count with short paragraphs to see the page count of a long volume.
+"""
+from __future__ import annotations
+
+import argparse
+import random
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+WORDS = ("the of and a to in is that it was for on are as with they at be this from "
+         "have or one had by word but not what all were we when your can said there "
+         "use an each which she do how their if will up other about out many then "
+         "them these so some her would make like him into time has look two more "
+         "write go see number no way could people my than first water been call who "
+         "oil its now find long down day did get come made may part over new sound "
+         "take only little work know place year live back give most very after thing "
+         "our just name good sentence man think say great where help through much "
+         "before line right too mean old any same tell boy follow came want show "
+         "also around form three small set put end does another well large must big "
+         "even such because turn here why ask went men read need land different home "
+         "move try kind hand picture again change off play spell air away animal house "
+         "point page letter mother answer found study still learn should city earth "
+         "eye light thought head under story saw left few while along might close "
+         "something seem next hard open example begin life always those both paper "
+         "together got group often run important until children side feet car mile "
+         "night walk white sea began grow took river four carry state once book hear "
+         "stop without second later miss idea enough eat face watch far real almost "
+         "let above girl sometimes mountain cut young talk soon list song being leave "
+         "family door window street corner signal tower harbor engine market").split()
+NAMES = ["Marrow", "Ilse", "Tobin", "Quill", "Vesper", "Aldous", "Renn", "Sable",
+         "Okoro", "Lund", "Pike", "Hadley"]
+ARCS = [("Arc 1", "Kindling"), ("Arc 2", "Undertow"), ("Arc 3", "Lattice"),
+        ("Arc 4", "Threshold"), ("Arc 5", "Ballast"), ("Epilogue", "Afterglow")]
+
+XHTML = """<?xml version="1.0" encoding="utf-8" ?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en"{cls}>
+  <head>
+    <meta charset="utf-8"/>
+    <title>{title}</title>
+  </head>
+  <body>
+{body}
+  </body>
+</html>
+"""
+
+
+class Prose:
+    def __init__(self, seed: int, short: bool):
+        self.r = random.Random(seed)
+        self.short = short
+
+    def sentence(self, low=4, high=18) -> str:
+        r = self.r
+        n = r.randint(low, high)
+        words = [r.choice(WORDS) for _ in range(n)]
+        if r.random() < 0.25:
+            words[r.randrange(n)] = r.choice(NAMES)
+        if n > 9 and r.random() < 0.5:
+            words[n // 2] += ","
+        text = " ".join(words)
+        return text[0].upper() + text[1:] + r.choice(".....?!")
+
+    def narration(self) -> str:
+        r = self.r
+        count = r.choice([1, 1, 2, 2, 3] if self.short else [2, 3, 4, 5, 6, 8])
+        return " ".join(self.sentence() for _ in range(count))
+
+    def dialogue(self) -> str:
+        r = self.r
+        line = self.sentence(2, 10)
+        if r.random() < 0.5:
+            return f"\u201c{line}\u201d"
+        name = r.choice(NAMES)
+        return f"\u201c{line[:-1]},\u201d {name} said. \u201c{self.sentence(3, 9)}\u201d"
+
+    def paragraph(self) -> str:
+        return self.dialogue() if self.r.random() < (0.55 if self.short else 0.4) else self.narration()
+
+
+# One paragraph for each construct. The test for a construct reads its marker.
+def special_blocks(p: Prose) -> list[str]:
+    s = p.sentence
+    return [
+        f"<p>MARK-EMPH {s()} <em>emphasis here</em> and <i>also this</i>, then "
+        f"<em>an outer phrase with <em>an inner one</em> inside</em>.</p>",
+        f"<p>MARK-BOLD {s()} <strong>strong words</strong> and <b>bold words</b> "
+        f"and <strong><em>both at once</em></strong>.</p>",
+        f'<p>MARK-UNDER {s()} <span style="text-decoration: underline;">underlined '
+        f'words</span> and <u>these too</u>, with <del>struck words</del> and '
+        f'<span style="text-decoration: line-through;">more struck words</span>.</p>',
+        '<p style="text-align: center;">\u25a0</p>',
+        f"<p>MARK-AFTERBREAK {s()} {s()}</p>",
+        f'<p style="text-align: center;">MARK-CENTER a centered line</p>',
+        f'<p style="text-align: right;">MARK-RIGHT a line at the right</p>',
+        f'<p style="padding-left: 30px;">MARK-INDENT1 {s()} {s()}</p>',
+        f'<p style="padding-left: 60px;">MARK-INDENT2 {s()} {s()}</p>',
+        f"<blockquote><p>MARK-QUOTE {s()} {s()}</p><p>{s()} {s()}</p></blockquote>",
+        f"<p>MARK-DASH one word\u2014another word, a pause\u2014 and a range 3\u20135. "
+        f"An ellipsis\u2026 and a spaced one . . . then on.</p>",
+        "<p>MARK-STRAIGHT \"Straight double quotes\" and 'single ones', don't, "
+        "'em and the '90s, \"nested 'inner' quote\".</p>",
+        "<p>MARK-SPECIAL 100% of $5 &amp; #7, a_b, {braces}, a^b, ~tilde, "
+        "back\\slash, 5 &lt; 6 &gt; 4.</p>",
+        "<p>MARK-SPACES no\u00a0break, thin\u2009space, zero\u200bwidth, soft\u00adhyphen, "
+        "narrow\u202fspace.</p>",
+        "<p>MARK-GLYPHS Greek \u03b1\u03b2\u03b3 \u03a9, arrows \u2192 \u2190, a square \u25a0 "
+        "in a line, a degree 20\u00b0, fractions \u00bd \u00be, caf\u00e9 na\u00efve "
+        "\u0141\u00f3d\u017a, \u00a7 4, a dagger \u2020.</p>",
+        f"<p>MARK-BREAK a first line<br/>a second line<br/>a third line</p>",
+        '<p style="text-align: center;">\u2299</p>',
+        f"<p>MARK-AFTERSYMBOL {s()}</p>",
+        f"<ul><li>MARK-LIST first item</li><li>second item {s()}</li></ul>",
+        f"<ol><li>MARK-ENUM first step</li><li>second step</li></ol>",
+        "<pre>MARK-PRE line one\n    line two, indented\nline three</pre>",
+        "<table><tr><th>MARK-TABLE Name</th><th>Count</th></tr>"
+        "<tr><td>Alpha</td><td>12</td></tr><tr><td>Beta</td><td>7</td></tr></table>",
+        f"<custom-thing>MARK-UNKNOWN text inside an element that no rule knows</custom-thing>",
+        f"<p>MARK-UNKNOWNINLINE {s()} <blink>text in an unknown inline element</blink>.</p>",
+        '<p>MARK-IMAGE a picture follows <img src="none.png" alt="alt text is not printed"/> here.</p>',
+        "<p>\u00a0</p>",
+        f"<p>MARK-AFTERBLANK {s()}</p>",
+        f"<h2>MARK-SUBHEAD a heading inside a chapter</h2>",
+        f"<p>{s()} {s()}</p>",
+        "<hr/>",
+        f"<p>MARK-AFTERHR {s()}</p>",
+        f'<div style="padding-left: 30px;"><p>MARK-DIVINDENT {s()}</p><p>{s()}</p></div>',
+        f"<p>MARK-SUP x<sup>2</sup> and H<sub>2</sub>O, <small>small print</small>, "
+        f"<code>code text</code>.</p>",
+        "<p>- - -</p>",
+        "<p>MARK-NOTBREAK the next paragraphs are speech, not breaks.</p>",
+        "<p>\u2026</p>",
+        "<p>\u2014</p>",
+    ]
+
+
+def build(words: int, seed: int, out: Path, short: bool) -> dict:
+    prose = Prose(seed, short)
+    r = prose.r
+    files: dict[str, str] = {}
+    nav_items: list[str] = []
+    spine: list[str] = []
+    chapter_total = sum(4 + (i % 3) for i in range(len(ARCS)))
+    per_chapter = max(120, words // chapter_total)
+    count = 0
+    for a, (label, title) in enumerate(ARCS, 1):
+        arc_file = f"arc{a}.xhtml"
+        files[arc_file] = XHTML.format(
+            cls=' class="arc-title"', title=title,
+            body=f'    <h1><span class="arc-label">{label}</span> {title}</h1>')
+        spine.append(arc_file)
+        entries = []
+        chapters = 4 + (a - 1) % 3
+        for c in range(1, chapters + 1):
+            count += 1
+            interlude = c == chapters and a % 2 == 0
+            name = "Interlude" if interlude else str(c)
+            if a == len(ARCS) and c == chapters:
+                name = "End"
+            file = f"chapters/chapter-{count:03d}.xhtml"
+            blocks = [f"    <h1>{name}</h1>"]
+            n = 0
+            specials = special_blocks(prose) if count in (1, chapter_total) else []
+            if count == 2:      # a chapter that is mostly indented posts
+                specials = [f'<p style="padding-left: 30px;">MARK-POST{k} {prose.sentence()}</p>'
+                            for k in range(6)]
+            while n < per_chapter:
+                text = prose.paragraph()
+                n += len(text.split())
+                blocks.append(f"    <p>{text}</p>")
+                if r.random() < 0.02:
+                    blocks.append('    <p style="text-align: center;">\u25a0</p>')
+            for block in specials:
+                blocks.append("    " + block)
+            blocks.append(f"    <p>{prose.paragraph()}</p>")
+            files[file] = XHTML.format(cls=' class="chapter Fixture"', title=name,
+                                       body="\n".join(blocks))
+            spine.append(file)
+            entries.append(f'          <li><a href="{file}">{name}</a></li>')
+        nav_items.append(f'      <li><a href="{arc_file}">{label}: {title}</a>\n        <ol>\n'
+                         + "\n".join(entries) + "\n        </ol>\n      </li>")
+    nav = XHTML.format(cls="", title="Contents", body=(
+        '    <nav epub:type="toc" id="toc">\n      <h1>Table of Contents</h1>\n      <ol>\n'
+        + "\n".join(nav_items) + "\n      </ol>\n    </nav>"))
+    files["nav.xhtml"] = nav
+    manifest = ['    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>']
+    refs = []
+    for i, name in enumerate(spine):
+        manifest.append(f'    <item id="d{i}" href="{name}" media-type="application/xhtml+xml"/>')
+        refs.append(f'    <itemref idref="d{i}"/>')
+    opf = f"""<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="id">urn:uuid:00000000-0000-4000-8000-00000000f1c5</dc:identifier>
+    <dc:title>Fixture Serial</dc:title>
+    <dc:creator>Nobody</dc:creator>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
+  </metadata>
+  <manifest>
+{chr(10).join(manifest)}
+  </manifest>
+  <spine>
+{chr(10).join(refs)}
+  </spine>
+</package>
+"""
+    container = """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>
+"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip",
+                   compress_type=zipfile.ZIP_STORED)
+        z.writestr("META-INF/container.xml", container, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OEBPS/content.opf", opf, compress_type=zipfile.ZIP_DEFLATED)
+        for name, text in files.items():
+            z.writestr(f"OEBPS/{name}", text, compress_type=zipfile.ZIP_DEFLATED)
+    return {"chapters": count, "arcs": len(ARCS)}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    parser.add_argument("--words", type=int, default=24000)
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--long-paragraphs", action="store_true",
+                        help="paragraphs of 2 to 8 sentences (default: short ones)")
+    parser.add_argument("--out", default=str(ROOT / "source/fixture/fixture.epub"))
+    args = parser.parse_args()
+    facts = build(args.words, args.seed, Path(args.out), not args.long_paragraphs)
+    print(f"{args.out}: {facts['arcs']} arcs, {facts['chapters']} chapters, "
+          f"approximately {args.words:,} words")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

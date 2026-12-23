@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Get the public-domain novel that the demonstration series uses.
+
+    bin/fetch-demo
+
+The file is "The Count of Monte Cristo" by Alexandre Dumas in the edition of
+Standard Ebooks (the text and the edition are in the public domain). It goes
+to source/demo/monte-cristo.epub. The source/ folder is not part of the
+repository.
+
+Standard Ebooks shows a page before a download starts. The script reads the
+link to the file from that page.
+"""
+from __future__ import annotations
+
+import html
+import re
+import sys
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BOOK = "https://standardebooks.org/ebooks/alexandre-dumas/the-count-of-monte-cristo/chapman-and-hall"
+FILE = BOOK + "/downloads/alexandre-dumas_the-count-of-monte-cristo_chapman-and-hall.epub"
+TARGET = ROOT / "source" / "demo" / "monte-cristo.epub"
+AGENT = "Mozilla/5.0 (worm-hardcover demo fetch)"
+
+
+def get(url: str, timeout: float = 60.0) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return response.read()
+
+
+def main() -> int:
+    if TARGET.exists() and zipfile.is_zipfile(TARGET):
+        print(f"The file is there: {TARGET.relative_to(ROOT)}")
+        return 0
+    TARGET.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        data = get(FILE + "?source=download")
+        if not data.startswith(b"PK"):
+            # The page that says "Your download has started" holds the link.
+            page = data.decode("utf-8", errors="replace")
+            links = [html.unescape(m) for m in re.findall(r'(?:href|content)="([^"]+)"', page)]
+            link = next((u for u in links if "download-token=" in u), "")
+            link = link.split("url=", 1)[-1] if "url=" in link else link
+            if not link:
+                print("Standard Ebooks did not give a link to the file. Download the "
+                      f"'compatible epub' by hand from {BOOK} and save it as "
+                      f"{TARGET.relative_to(ROOT)}")
+                return 1
+            data = get(urllib.parse.urljoin(FILE, link))
+    except OSError as error:
+        print(f"No connection to Standard Ebooks ({error}). Try again later.")
+        return 1
+    if not data.startswith(b"PK"):
+        print(f"The download is not an EPUB file. Get it by hand from {BOOK}")
+        return 1
+    part = TARGET.with_suffix(".part")
+    part.write_bytes(data)
+    part.replace(TARGET)
+    print(f"Saved {len(data):,} bytes to {TARGET.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
