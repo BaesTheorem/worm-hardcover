@@ -70,6 +70,14 @@ def test_speech_only_paragraph_is_kept_as_text():
     assert conv.report.scene_breaks == 0
 
 
+def test_a_group_of_forced_lines_has_no_first_line_indent():
+    out, _ = convert("<p>alpha beta</p><p>gamma<br/>delta<br/>epsilon</p><p>zeta eta</p>")
+    lines = [line for line in out.splitlines() if line]
+    assert lines[0] == "\\noindent alpha beta"              # the first paragraph of a chapter
+    assert lines[1].startswith("\\noindent gamma\\linebreakhere{}")
+    assert lines[2] == "zeta eta"                           # a usual paragraph keeps its indent
+
+
 def test_dropped_types_are_counted():
     out, conv = convert('<p>text<a epub:type="noteref" href="#n1">1</a> more</p>',
                         drop_types={"noteref"})

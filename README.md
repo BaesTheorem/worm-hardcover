@@ -9,7 +9,7 @@ This repository holds the design and the build tool. One file,
 not here: it comes from an EPUB that you supply. The tool also works for other
 long books that you have as an EPUB.
 
-![Ten spines on a shelf](docs/shelf-murmuration-facet.png)
+![Ten spines on a shelf](docs/shelf-print.png)
 
 ## The text
 
@@ -55,22 +55,23 @@ All pictures of pages in this repository come from `demo` and `fixture`.
 
 The cut comes from a reader who printed a set in 2024 and
 [showed it on r/Parahumans](https://www.reddit.com/r/Parahumans/comments/1cz1i1h/).
-The page counts and the prices are estimates from the word counts of that cut
-(310 words for each page). `bin/build worm` gives the correct counts.
+The page counts come from one build on 2026-12-23, and the costs come from
+Lulu's price service on that day. A different EPUB of the serial can give
+counts that are a small number of pages different.
 
-| Volume | Arcs | Words | Pages (estimate) | Lulu cost (estimate) |
+| Volume | Arcs | Words | Pages | Lulu cost |
 | --- | --- | --- | --- | --- |
-| I | 1 to 5 | 153,000 | 494 | $27.34 |
-| II | 6 to 8 | 143,000 | 462 | $26.54 |
-| III | 9 to 11 | 157,000 | 508 | $27.69 |
-| IV | 12 to 14 | 192,000 | 620 | $30.49 |
-| V | 15 to 16 | 170,000 | 550 | $28.74 |
-| VI | 17 to 19 | 196,000 | 634 | $30.84 |
-| VII | 20 to 22 | 159,000 | 514 | $27.84 |
-| VIII | 23 to 25 | 157,000 | 508 | $27.69 |
-| IX | 26 to 28 | 180,000 | 582 | $29.54 |
-| X | 29 to the epilogue | 166,000 | 536 | $28.39 |
-| Total | | 1,673,000 | 5,408 | $285.10 |
+| I | 1 to 5 | 155,458 | 440 | $25.99 |
+| II | 6 to 8 | 142,955 | 400 | $24.99 |
+| III | 9 to 11 | 156,636 | 438 | $25.94 |
+| IV | 12 to 14 | 191,519 | 546 | $28.64 |
+| V | 15 to 16 | 170,182 | 488 | $27.19 |
+| VI | 17 to 19 | 196,169 | 584 | $29.59 |
+| VII | 20 to 22 | 158,662 | 464 | $26.59 |
+| VIII | 23 to 25 | 156,864 | 468 | $26.69 |
+| IX | 26 to 28 | 179,639 | 552 | $28.79 |
+| X | 29 to the epilogue | 173,873 | 522 | $28.04 |
+| Total | | 1,681,957 | 4,902 | $272.45 |
 
 Lulu's limit for this binding is 800 pages, so each volume has room. Shipping
 and tax are not in the table. By default a volume takes the name of its first
@@ -159,10 +160,10 @@ sectors full.
 
 ### A full jacket
 
-This is the jacket of the first Worm volume, flat. The spine has the width of
-an estimated page count.
+This is the jacket of the first Worm volume, flat, at the spine width of its
+440 pages:
 
-![The jacket of volume I](docs/jacket-flat-facet.png)
+![The jacket of volume I](docs/jacket-flat-print.png)
 
 This is the jacket of the second demonstration volume, with the lines of
 Lulu's template drawn on it:
@@ -207,12 +208,17 @@ Results on the test books (2026-12-23):
 | Book | Volumes | Pages | Letters and digits compared | Result |
 | --- | --- | --- | --- | --- |
 | `demo` | 3 | 458, 478, 376 | 2,018,428 | all checks pass |
-| `fixture` | 2 | 68, 72 | 110,279 | all checks pass |
+| `fixture` | 2 | 68, 72 | 110,308 | all checks pass |
 
-`pytest` runs 55 tests. The slow ones build the fixture from its EPUB to
+The Worm build of the same day has 4,902 pages in ten volumes. Each volume
+passes the seven checks, and the text check compared 7,248,169 letters and
+digits with the source and found no difference. The ten jackets pass their
+checks at the spine widths of Lulu's templates.
+
+`pytest` runs 57 tests. The slow ones build the fixture from its EPUB to
 checked PDFs and jackets, and they include the two controls: a missing page
 must fail the text check, and type outside a live area must fail the jacket
-check. `pytest -m "not slow"` runs the 46 fast tests. The tests of the facet
+check. `pytest -m "not slow"` runs the 47 fast tests. The tests of the facet
 mark show that the faces of a fragment fill its outline. They also show that
 no fragment is in a position that the type uses.
 
@@ -257,7 +263,8 @@ order has confirmed them, and the names in Lulu's form can be different.
    the other volumes.
 
 A jacket with `estimate` in its file name is not for print. Its spine has the
-width of an estimated page count.
+width of an estimated page count (345 words for each page, the mean of 13
+built volumes).
 
 ## Requirements
 
@@ -266,7 +273,8 @@ width of an estimated page count.
 - LuaLaTeX from TeX Live 2026. TinyTeX is sufficient with these packages
   added: `memoir fontspec microtype lua-ul lua-widow-control luaotfload
   etoolbox geometry pgf ebgaramond tex-gyre cormorantgaramond montserrat
-  inconsolata libertinus-fonts stix2-otf newcomputermodern gnu-freefont`.
+  inconsolata libertinus-fonts stix2-otf newcomputermodern gnu-freefont
+  dejavu`.
 - poppler (`pdfinfo`, `pdffonts`, `pdftotext`, `pdftoppm`) and `qpdf`.
 
 The scripts add `~/Library/TinyTeX/bin/universal-darwin` to the path when that

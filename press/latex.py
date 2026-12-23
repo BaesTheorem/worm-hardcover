@@ -277,7 +277,11 @@ class Converter:
         elif level:
             self.emit(f"\\begin{{indented}}{{{level}}}{latex}\\end{{indented}}")
         else:
-            self.emit(("\\noindent " if self.fresh else "") + latex)
+            # A paragraph with forced line breaks is a group of lines: a sign,
+            # the head of a letter, a list of names. It gets no indent on its
+            # first line, because the other lines have none.
+            flush = self.fresh or "\\linebreakhere" in latex
+            self.emit(("\\noindent " if flush else "") + latex)
         self.emit("")
         self.fresh = False
 

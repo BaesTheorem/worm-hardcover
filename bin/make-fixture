@@ -150,6 +150,9 @@ def special_blocks(p: Prose) -> list[str]:
     ]
 
 
+LONG_LABEL = "Interlude (Zebra Quartz Meadow Lantern Bonus)"
+
+
 def build(words: int, seed: int, out: Path, short: bool) -> dict:
     prose = Prose(seed, short)
     r = prose.r
@@ -171,6 +174,8 @@ def build(words: int, seed: int, out: Path, short: bool) -> dict:
             count += 1
             interlude = c == chapters and a % 2 == 0
             name = "Interlude" if interlude else str(c)
+            if interlude and a == 2:     # one label that is too long for a narrow column
+                name = LONG_LABEL
             if a == len(ARCS) and c == chapters:
                 name = "End"
             file = f"chapters/chapter-{count:03d}.xhtml"

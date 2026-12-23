@@ -50,7 +50,9 @@ sys.path.insert(0, str(ROOT))
 from press import assemble, jacket, series as seriesmod  # noqa: E402
 
 TINYTEX = Path.home() / "Library/TinyTeX/bin/universal-darwin"
-WORDS_PER_PAGE = 310       # all pages counted; see README, "Estimates"
+# Measured on 13 built volumes (two books) on 2026-12-23: 325 to 362 words
+# for each page, all pages counted. 345 is the mean.
+WORDS_PER_PAGE = 345
 MIN_PAGES, MAX_PAGES = 24, 800
 
 

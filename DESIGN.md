@@ -35,8 +35,9 @@ The ten spines make one picture on the shelf.
   as on the web.)
 - Emphasis of the source stays as it is: italic, bold, underline, strike.
 - Monospace: Inconsolata. Characters that EB Garamond does not have come from
-  Libertinus Serif, STIX Two, New Computer Modern and FreeSerif, in that
-  order. A missing character fails the build.
+  Libertinus Serif, STIX Two, New Computer Modern, FreeSerif and DejaVu
+  Sans, in that sequence. DejaVu Sans supplies the emoticons as plain
+  outlines. A missing character fails the build.
 - Hyphens: on, but no hyphen in a word that starts with a capital letter.
   lua-widow-control removes widows and orphans.
 - A line can end after a long dash between two words.
@@ -49,7 +50,7 @@ The ten spines make one picture on the shelf.
 | ii | The volumes of the set, with this volume marked |
 | iii | Title page: series, volume numeral, volume title, range of arcs, author |
 | iv | Notice: where the text comes from, who owns it, what this copy is |
-| v | Contents: one line for each arc, with its chapters in three columns |
+| v | Contents: one line for each arc, with its chapters in columns |
 | 1 | First arc divider. Arabic page numbers start here |
 | last | Colophon: the next volume, the typeface, the tools |
 
@@ -64,6 +65,12 @@ The ten spines make one picture on the shelf.
   stays as it is.
 - Running heads: series title and volume numeral on the left page, arc and
   chapter on the right page.
+- The contents list sets the chapters of an arc in three columns. When a
+  chapter label is too wide for one line of a column, that arc gets two
+  columns. If a label is too wide for that column also, the label continues
+  on a second line with an indent. The two lines stay in one column.
+- A paragraph with forced line breaks is a group of lines (a sign, the head of
+  a letter, a list of names). Its first line has no indent.
 - The page count of a volume is an even number.
 
 ## Jacket
@@ -150,5 +157,3 @@ Layout rules for all directions:
 
 - No proof copy exists. Margins, type size and the colors of the jacket need a
   look at one printed volume before the other nine are ordered.
-- The page counts of the Worm volumes are estimates until the interiors are
-  built.

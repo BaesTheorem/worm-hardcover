@@ -9,11 +9,14 @@ fonts.handlers.otf.addfeature{
 }
 
 -- Fonts that supply a character when EB Garamond does not have it: other
--- scripts, arrows, geometric shapes, mathematical signs.
+-- scripts, arrows, geometric shapes, mathematical signs. DejaVu Sans is last:
+-- it has the emoticons (U+1F600 to U+1F64F) as plain outlines, which print in
+-- black.
 luaotfload.add_fallback('serialfallback', {
   'file:LibertinusSerif-Regular.otf:mode=node;',
   'file:STIXTwoText-Regular.otf:mode=node;',
   'file:STIXTwoMath-Regular.otf:mode=node;',
   'file:NewCM10-Book.otf:mode=node;',
   'file:FreeSerif.otf:mode=node;',
+  'file:DejaVuSans.ttf:mode=node;',
 })

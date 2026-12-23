@@ -75,7 +75,7 @@
 
 % ------------------------------------------------------------ line breaking
 \tolerance=500
-\emergencystretch=1.5em
+\emergencystretch=3em
 \hyphenpenalty=50
 \doublehyphendemerits=20000
 \finalhyphendemerits=20000
@@ -184,8 +184,12 @@
   \noindent\ifblank{#1}{}{{\small\serialcaps{#1}}\ifblank{#2}{}{\enspace\textperiodcentered\enspace}}%
   {\itshape #2}\hfill{\seriallining #3}\par
   \vskip 0.25\baselineskip}
+% One chapter of the contents. A label that is too long for its column goes to
+% a second line with an indent. The lines are not justified, a label has no
+% hyphens, and the lines of one entry stay in one column.
 \newcommand\tocchap[2]{% title, page
-  {\small\leftskip 1em\rightskip 2.2em\parfillskip -2.2em
+  {\small\leftskip 1em\rightskip 2.2em plus 1fil\relax\parfillskip -\rightskip
+   \hyphenpenalty\@M\exhyphenpenalty\@M\interlinepenalty\@M
    \noindent\hskip-1em\ignorespaces #1\nobreak\hfill
    \hbox to 2.2em{\hfil\seriallining #2}\par}}
 \newcommand\serial@contents{%
@@ -195,31 +199,54 @@
   % The file is read here without \@starttoc. \@starttoc reads it in a group
   % of its own, and that group would end before the last columns do.
   \begingroup\parindent\z@\raggedbottom\makeatletter
-  \@input{\jobname.toc}\serial@endcols
+  \@input{\jobname.toc}\serial@flushtoc
   \if@filesw
     \newwrite\tf@toc
     \immediate\openout\tf@toc\jobname.toc\relax
   \fi
   \endgroup}
-% The chapters of one part run in columns. \tocpart closes the columns of the
-% part before it.
-\newif\ifserial@incols
-\newcommand\serial@begincols{%
-  \ifserial@incols\else
-    \ifnum\serialtoccolumns>1
-      \begin{multicols}{\serialtoccolumns}\raggedcolumns
+% The chapters of one part run in columns. The class keeps the entries of a
+% part until the part ends, and measures the widest label. Then it sets them
+% in \serialtoccolumns columns, or in a smaller number of columns (not less
+% than two) when the widest label does not fit on one line of a column.
+\newdimen\serial@tocwide
+\newcount\serial@toccols
+\newcommand\serial@tocpending{}
+\newcommand\serial@pickcols{%
+  \serial@toccols=\serialtoccolumns\relax
+  \begingroup\small\xdef\serial@tocroom{\the\dimexpr 3em\relax}\endgroup
+  \serial@trycols}
+\newcommand\serial@trycols{%
+  \ifnum\serial@toccols>2
+    \@tempdimb=\dimexpr(\textwidth-\columnsep*\numexpr\serial@toccols-1\relax)%
+      /\serial@toccols-\serial@tocroom\relax
+    \ifdim\serial@tocwide>\@tempdimb
+      \advance\serial@toccols\m@ne
+      \expandafter\expandafter\expandafter\serial@trycols
     \fi
-    \serial@incolstrue
   \fi}
-\newcommand\serial@endcols{%
-  \ifserial@incols
-    \ifnum\serialtoccolumns>1 \end{multicols}\fi
-    \serial@incolsfalse
+\newcommand\serial@flushtoc{%
+  \ifx\serial@tocpending\@empty\else
+    \serial@pickcols
+    \wlog{serialbook: contents part in \the\serial@toccols\space columns,
+      widest label \the\serial@tocwide}%
+    \ifnum\serial@toccols>1
+      \begin{multicols}{\the\serial@toccols}\raggedcolumns
+      \serial@tocpending
+      \end{multicols}%
+    \else
+      \serial@tocpending
+    \fi
+    \global\let\serial@tocpending\@empty
+    \global\serial@tocwide\z@
   \fi}
 \let\serial@tocpart\tocpart
 \let\serial@tocchap\tocchap
-\renewcommand\tocpart[3]{\serial@endcols\serial@tocpart{#1}{#2}{#3}}
-\renewcommand\tocchap[2]{\serial@begincols\serial@tocchap{#1}{#2}}
+\renewcommand\tocpart[3]{\serial@flushtoc\serial@tocpart{#1}{#2}{#3}}
+\renewcommand\tocchap[2]{%
+  \settowidth\@tempdima{\small #1}%
+  \ifdim\@tempdima>\serial@tocwide \global\serial@tocwide\@tempdima\fi
+  \g@addto@macro\serial@tocpending{\serial@tocchap{#1}{#2}}}
 \setlength{\columnsep}{14pt}
 \setlength{\multicolsep}{0pt}
 
