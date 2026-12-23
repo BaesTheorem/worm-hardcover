@@ -133,6 +133,13 @@ large fragments are the near ones, and the tool paints them last.
 The thin layer of marks on the full jacket, the small figure on the back
 cover and the band on the spines use the same solid.
 
+The band on the spine does not stop at the two folds. Lulu's Book Creation
+Guide (page 16) gives the position of the spine a variance of 0.125 in. A band
+with a cut edge at the fold shows that edge when the printed spine is that far
+to one side. Thus the band stays full for 0.125 in on the cover side of each
+fold, and then it fades in the next 0.25 in. The fade ends in the safety
+margin of the cover, before the live area.
+
 The solid is this project's own geometry. As with the full jacket, it shows
 no character, object or scene of the story.
 

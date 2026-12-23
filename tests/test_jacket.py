@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import colorsys
+import itertools
 import math
 import random
 import re
@@ -218,6 +219,71 @@ def test_facet_art_without_the_boxes_goes_under_the_type():
     are in the places of the type, and the count sees them."""
     art, boxes = facet_art(4, keep_out=[])
     assert corners_inside(art, boxes) > 100
+
+
+def band_art(mark: str) -> tuple[Canvas, jacket.Geometry, float]:
+    """Jacket art with no type boxes, and the shelf position that it has."""
+    geo = jacket.geometry_from_spine(101.0)
+    colors = jacket.palette("murmuration", 4, 10)
+    plan = jacket.spine_plan("murmuration", geo, 4, 10, False)
+    return jacket.make_art("murmuration", geo, 4, 10, colors, 300.0, plan, 5, mark), geo, 300.0
+
+
+def test_band_weight_is_full_near_a_fold_and_zero_far_from_it():
+    geo = jacket.geometry_from_spine(101.0)
+    s0, s1 = geo.spine
+    full, fade = jacket.BAND_PAST_FOLD, jacket.BAND_FADE
+    for x in (s0, (s0 + s1) / 2, s1, s0 - full, s1 + full):
+        assert jacket.band_weight(x, geo) == 1.0
+    for x in (s0 - full - fade, s1 + full + fade, s0 - 200.0, s1 + 200.0):
+        assert jacket.band_weight(x, geo) == 0.0
+    steps = [jacket.band_weight(s1 + full + fade * i / 20, geo) for i in range(21)]
+    assert all(a >= b for a, b in itertools.pairwise(steps))
+    assert 0.45 < jacket.band_weight(s1 + full + fade / 2, geo) < 0.55
+    # the fade stays out of the live area of a cover, where the type is
+    assert s1 + full + fade <= geo.front_live[0]
+    assert s0 - full - fade >= geo.back_live[1]
+
+
+def read_pgm(path) -> tuple[int, int, bytes]:
+    data = path.read_bytes()
+    fields = data.split(None, 4)
+    assert fields[0] == b"P5" and fields[3] == b"255"
+    return int(fields[1]), int(fields[2]), fields[4]
+
+
+@pytest.mark.skipif(not shutil.which("pdftoppm"), reason="needs poppler")
+@pytest.mark.parametrize("mark", jacket.MARKS)
+def test_printed_band_has_no_cut_edge_at_a_fold(mark, tmp_path):
+    """The position of a fold on a printed jacket is not exact. A band that
+    stops at the fold shows a cut edge when the jacket sits to one side. The
+    test reads the printed tone on the two sides of each fold: the band is as
+    bright 0.1 in past the fold as it is on the spine, and it is gone 0.5 in
+    past the fold."""
+    art, geo, offset = band_art(mark)
+    art.save(tmp_path / "art.pdf")
+    subprocess.run(["pdftoppm", "-r", "72", "-gray", "-singlefile",
+                    str(tmp_path / "art.pdf"), str(tmp_path / "art")], check=True)
+    width, height, pixels = read_pgm(tmp_path / "art.pgm")
+    ground = min(pixels)
+
+    def tone(x0: float, x1: float) -> float:
+        """Mean tone above the ground in the band, for the columns x0 to x1."""
+        total = count = 0
+        for x in range(round(x0), round(x1)):
+            middle, _ = jacket.shelf_wave(offset + (x + 0.5 - geo.spine[0]), geo.height)
+            for y in range(round(middle) - 16, round(middle) + 16):
+                total += pixels[(height - 1 - y) * width + x] - ground
+                count += 1
+        return total / count
+
+    s0, s1 = geo.spine
+    on_spine = (tone(s0 + 2, s0 + 14) + tone(s1 - 14, s1 - 2)) / 2
+    assert on_spine > 8
+    for near, far in ((tone(s1 + 1, s1 + 8), tone(s1 + 34, s1 + 46)),
+                      (tone(s0 - 8, s0 - 1), tone(s0 - 46, s0 - 34))):
+        assert near > 0.7 * on_spine
+        assert far < 0.25 * on_spine
 
 
 @pytest.mark.parametrize("mark", jacket.MARKS)

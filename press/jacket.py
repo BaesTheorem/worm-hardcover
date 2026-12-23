@@ -49,7 +49,8 @@ class Geometry:
 
     @property
     def spine_live(self) -> tuple[float, float]:
-        """Lulu asks that spine text stays 0.125 in from the two folds."""
+        """Lulu's Book Creation Guide (page 16) asks for 0.125 in between
+        spine text and each edge of the spine."""
         return (self.spine[0] + 9.0, self.spine[1] - 9.0)
 
     def live_boxes(self) -> list[tuple[float, float, float, float]]:
@@ -237,6 +238,43 @@ def shelf_wave(x_shelf: float, height: float) -> tuple[float, float]:
     return y, slope
 
 
+# The band does not stop at the two folds of the spine. Lulu's Book Creation
+# Guide (page 16, read 2026-12-23) gives the position of the spine a variance
+# of 0.125 in. A band with a cut edge at the fold shows that edge when the
+# printed spine is that far to one side. Thus the band stays full for 0.125 in
+# on the cover side of each fold, and then it fades. The fade ends in the
+# safety margin of the cover, before the live area.
+BAND_PAST_FOLD = 9.0       # pt past a fold where the band is full
+BAND_FADE = 18.0           # pt of fade after that
+
+
+def band_weight(x: float, geo: Geometry) -> float:
+    """The share of the marks of the spine band to keep at x: 1 on the spine
+    and near it, then a smooth fall to 0 on the cover."""
+    away = max(geo.spine[0] - x, x - geo.spine[1])
+    if away <= BAND_PAST_FOLD:
+        return 1.0
+    part = (away - BAND_PAST_FOLD) / BAND_FADE
+    if part >= 1.0:
+        return 0.0
+    return 1.0 - part * part * (3.0 - 2.0 * part)
+
+
+def band_columns(rng: random.Random, geo: Geometry, density: float) -> list[float]:
+    """The x of each mark of the spine band. On the spine the number of marks
+    for each point of width is the same as it was when the band stopped at
+    the folds (density * width marks on the width plus 8 pt)."""
+    reach = BAND_PAST_FOLD + BAND_FADE
+    span = geo.spine_width + 2 * reach
+    count = int(span * density * geo.spine_width / (geo.spine_width + 8.0))
+    columns = []
+    for _ in range(count):
+        x = rng.uniform(geo.spine[0] - reach, geo.spine[1] + reach)
+        if rng.random() < band_weight(x, geo):
+            columns.append(x)
+    return columns
+
+
 def art_murmuration(geo: Geometry, number: int, count: int, colors: dict[str, RGB],
                     shelf_offset: float,
                     keep_out: list[tuple[float, float, float, float]]) -> Canvas:
@@ -269,9 +307,7 @@ def art_murmuration(geo: Geometry, number: int, count: int, colors: dict[str, RG
            geo.height * flight[4] * 0.42, flight, 1500, colors, 0.62, keep_out)
     canvas.clip_end()
     # the band that runs through all the spines of the set
-    canvas.clip_begin(geo.spine[0], 0, geo.spine_width, geo.height)
-    for _ in range(int(geo.spine_width * 11)):
-        x = rng.uniform(geo.spine[0] - 4, geo.spine[1] + 4)
+    for x in band_columns(rng, geo, 11.0):
         base, slope = shelf_wave(shelf_offset + (x - geo.spine[0]), geo.height)
         off = rng.gauss(0, 13)
         y = base + off
@@ -283,7 +319,6 @@ def art_murmuration(geo: Geometry, number: int, count: int, colors: dict[str, RG
         hx, hy = math.cos(angle) * length / 2, math.sin(angle) * length / 2
         canvas.line(x - hx, y - hy, x + hx, y + hy, mix(ground, accent, tone),
                     rng.uniform(0.5, 0.85))
-    canvas.clip_end()
     return canvas
 
 
@@ -484,10 +519,8 @@ def art_facets(geo: Geometry, number: int, count: int, colors: dict[str, RGB],
                  keep_out)
     canvas.clip_end()
     # the band that runs through all the spines of the set
-    canvas.clip_begin(geo.spine[0], 0, geo.spine_width, geo.height)
     marks = []
-    for _ in range(int(geo.spine_width * 10)):
-        x = rng.uniform(geo.spine[0] - 4, geo.spine[1] + 4)
+    for x in band_columns(rng, geo, 10.0):
         base, slope = shelf_wave(shelf_offset + (x - geo.spine[0]), geo.height)
         large = rng.random() < 0.03
         off = rng.gauss(0, 7 if large else 13)
@@ -502,7 +535,6 @@ def art_facets(geo: Geometry, number: int, count: int, colors: dict[str, RGB],
     marks.sort(key=lambda mark: mark[0])
     for _, x, y, outline, faces, tone, accent in marks:
         _draw_fragment(canvas, x, y, outline, faces, tone, ground, accent, ink)
-    canvas.clip_end()
     return canvas
 
 

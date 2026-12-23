@@ -134,6 +134,10 @@ fragments are 1 to 2 mm long. Four in each hundred are 3 to 10 mm long.
 
 ![Murmuration fronts with the facet mark](docs/fronts-murmuration-facet.png)
 
+The small group of marks at the left edge of each front cover is the band of
+the spine. The band continues on the cover side of the fold and then fades,
+because Lulu gives the position of the spine a variance of 0.125 in.
+
 This piece of the first cover is 3.2 in wide:
 
 ![A piece of one cover](docs/detail-murmuration-facet.png)
@@ -215,10 +219,10 @@ passes the seven checks, and the text check compared 7,248,169 letters and
 digits with the source and found no difference. The ten jackets pass their
 checks at the spine widths of Lulu's templates.
 
-`pytest` runs 57 tests. The slow ones build the fixture from its EPUB to
+`pytest` runs 60 tests. The slow ones build the fixture from its EPUB to
 checked PDFs and jackets, and they include the two controls: a missing page
 must fail the text check, and type outside a live area must fail the jacket
-check. `pytest -m "not slow"` runs the 47 fast tests. The tests of the facet
+check. `pytest -m "not slow"` runs the 50 fast tests. The tests of the facet
 mark show that the faces of a fragment fill its outline. They also show that
 no fragment is in a position that the type uses.
 
