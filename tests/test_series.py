@@ -9,7 +9,9 @@ def test_worm_series_file_is_consistent():
     series = seriesmod.load("worm")
     assert len(series.volumes) == 10
     assert len(series.expect_parts) == 31
-    covered = [n for v in series.volumes for n in range(v.parts[0], v.parts[1] + 1)]
+    cuts = [v.parts for v in series.volumes]
+    assert all(cuts)                       # each volume is cut by arcs
+    covered = [n for first, last in filter(None, cuts) for n in range(first, last + 1)]
     assert covered == list(range(1, 32))
     assert [v.words for v in series.volumes] == [
         153000, 143000, 157000, 192000, 170000, 196000, 159000, 157000, 180000, 166000]
@@ -24,8 +26,8 @@ def test_worm_outline_gives_titles_and_ranges():
     assert data[4]["range"] == "Arcs 15\u201316"
     assert data[9]["range"] == "Arcs 29\u2013Epilogue"
     # A volume takes the name of its first arc.
-    assert [d["title"] for d in data] == [series.expect_parts[v.parts[0] - 1]
-                                          for v in series.volumes]
+    firsts = [v.parts[0] for v in series.volumes if v.parts]
+    assert [d["title"] for d in data] == [series.expect_parts[n - 1] for n in firsts]
 
 
 def test_structure_check_passes_on_the_outline():

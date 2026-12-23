@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the dust jacket PDF of each volume of a series.
 
-    bin/build-jacket <series> [--volume N ...] [--theme NAME] [--guides]
-                              [--estimate] [--offline]
+    bin/build-jacket <series> [--volume N ...] [--theme NAME] [--mark NAME]
+                              [--guides] [--estimate] [--offline]
 
 A jacket is one PDF page at the exact size of Lulu's template for the 6 x 9 in
 linen-wrap hardcover with dust jacket. The width of the spine comes from the
@@ -23,6 +23,9 @@ in its file name. An estimate is for a look at the design. It is not for
 print: build the interior first.
 
 --theme NAME     murmuration, monolith or sector (default: the series file)
+--mark NAME      stroke or facet: the mark of the murmuration theme (default:
+                 the series file, then stroke). Jackets with the facet mark
+                 go to the folder jackets/murmuration-facet/.
 --guides         draw the trim lines, the folds and the live areas
 --estimate       use estimates for all volumes, also for the built ones
 --offline        do not ask Lulu for a template; use the measured formula
@@ -134,7 +137,7 @@ def ink_check(work: Path, tex: str, geo: jacket.Geometry) -> tuple[bool, str]:
 
 
 def build_one(series, facts: list[dict], this: dict, theme: str, args, out_root: Path,
-              shelf: float, geo: jacket.Geometry) -> tuple[bool, Path]:
+              shelf: float, geo: jacket.Geometry, mark: str) -> tuple[bool, Path]:
     number = this["number"]
     count = len(facts)
     tag = "-estimate" if geo.estimate or this["estimate"] else ""
@@ -144,7 +147,7 @@ def build_one(series, facts: list[dict], this: dict, theme: str, args, out_root:
     parts = [(p["label"], p["title"]) for p in this["parts"] if p["title"]]
     plan = jacket.spine_plan(theme, geo, number, count,
                              jacket.spine_turned(geo, series.title))
-    art = jacket.make_art(theme, geo, number, count, colors, shelf, plan, len(parts))
+    art = jacket.make_art(theme, geo, number, count, colors, shelf, plan, len(parts), mark)
     art.save(work / "art.pdf")
     text = jacket.JacketText(
         series=series.title, author=series.author, number=number, roman=this["roman"],
@@ -207,6 +210,7 @@ def main() -> int:
     parser.add_argument("series")
     parser.add_argument("--volume", type=int, action="append")
     parser.add_argument("--theme", choices=jacket.THEMES)
+    parser.add_argument("--mark", choices=jacket.MARKS)
     parser.add_argument("--guides", action="store_true")
     parser.add_argument("--estimate", action="store_true")
     parser.add_argument("--offline", action="store_true")
@@ -217,6 +221,12 @@ def main() -> int:
     if theme not in jacket.THEMES:
         print(f"Unknown theme '{theme}'. The themes are: {', '.join(jacket.THEMES)}")
         return 2
+    mark = args.mark or series.jacket.get("mark", "stroke")
+    if mark not in jacket.MARKS:
+        print(f"Unknown mark '{mark}'. The marks are: {', '.join(jacket.MARKS)}")
+        return 2
+    if theme != "murmuration":
+        mark = "stroke"            # only the murmuration theme has marks
     record_path = ROOT / "build" / series.name / "volumes.json"
     record = json.loads(record_path.read_text()) if record_path.exists() else {}
     facts = volume_facts(series, record, args.estimate)
@@ -252,21 +262,24 @@ def main() -> int:
                       f"The jacket follows the template.")
         geos[f["number"]] = geo
 
-    out_root = ROOT / "build" / series.name / "jackets" / theme
+    variant = jacket.variant_name(theme, mark)
+    out_root = ROOT / "build" / series.name / "jackets" / variant
     out_root.mkdir(parents=True, exist_ok=True)
     failed = False
     outputs = {}
     offset = 0.0
-    print(f"{series.title}: jackets in the theme '{theme}'")
+    print(f"{series.title}: jackets in the theme '{theme}'"
+          + (f" with the mark '{mark}'" if theme == "murmuration" else ""))
     for f in facts:
         geo = geos[f["number"]]
         if not args.volume or f["number"] in args.volume:
-            ok, pdf = build_one(series, facts, f, theme, args, out_root, offset, geo)
+            ok, pdf = build_one(series, facts, f, theme, args, out_root, offset, geo, mark)
             failed = failed or not ok
             outputs[str(f["number"])] = {
                 "pdf": str(pdf.relative_to(ROOT)), "pages": f["pages"],
                 "estimate": bool(geo.estimate or f["estimate"]), "checks_ok": ok,
                 "spine_pt": round(geo.spine_width, 2), "width_pt": round(geo.width, 2),
+                "height_pt": round(geo.height, 2),
                 "spine": [round(v, 2) for v in geo.spine],
                 "front": [round(v, 2) for v in geo.front],
                 "trim_y": list(geo.trim_y)}

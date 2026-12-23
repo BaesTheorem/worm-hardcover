@@ -74,7 +74,8 @@ cover), the volumes of the set (front flap) and a notice that the book is one
 private copy (back flap). It has no summary, no quotation and no picture of a
 character or a scene.
 
-Three directions are built. The pick is open.
+Three directions are built. The pick, made on 2026-12-23, is Murmuration with
+the facet mark. Monolith and Sector stay in the tool.
 
 | | Murmuration | Monolith | Sector |
 | --- | --- | --- | --- |
@@ -83,7 +84,7 @@ Three directions are built. The pick is open.
 | Text type | EB Garamond | Cormorant Garamond | Montserrat |
 | Ground | `#0E1014` | `#1D2C7E` | one color for each volume |
 | Accent | one color for each volume | white | white |
-| Art | a flight path of 7,200 marks, different for each volume | none | a dial with ten sectors |
+| Art | a flight path of small marks, different for each volume | none | a dial with ten sectors |
 | Spines as a set | one band of marks crosses all ten | the numerals step down | ten colors in the order of the color circle |
 | Reference | Penguin Clothbound Classics: one motif system across a shelf | Fitzcarraldo Editions | the Marber grid of 1960s Penguin crime covers |
 
@@ -100,8 +101,33 @@ The colors for the volumes come from OKLCH ramps, so that the steps look equal
 and each color has the same lightness. Murmuration: lightness 0.80, chroma
 0.12, hue 195° to 15° through blue and magenta. Sector: lightness 0.64, chroma
 0.16, hue 28° to 140° through magenta and blue. The two ramps go around
-yellow. No gradient, no shadow, no texture image: each mark is a vector line
-of one flat color.
+yellow. No gradient, no shadow, no texture image: each mark is a vector shape,
+and each line or face has one flat color.
+
+### The marks of Murmuration
+
+The theme has two marks. A series file selects one with `mark` in its
+`[jacket]` table.
+
+| | `facet` (the Worm set) | `stroke` |
+| --- | --- | --- |
+| Shape | a small solid with flat faces | a short line |
+| Marks in the front flock | 7,600 | 7,200 |
+| Length | 2.6 to 6.2 pt, and 8 to 30 pt for 4% of the marks | 2.0 to 5.2 pt |
+| Color | the volume color and three steps of 6° of hue to each side | the volume color |
+
+The facet is a long double pyramid on a girdle of four points: a splinter.
+The tool gives each one its own proportions, turns it in space and draws the
+faces that point at the viewer. One light at the top left gives each face
+its tone. A face that the light does not touch has 36% of the full tone. A
+face that points between the light and the viewer shines almost white. The
+large fragments are the near ones, and the tool paints them last.
+
+The thin layer of marks on the full jacket, the small figure on the back
+cover and the band on the spines use the same solid.
+
+The solid is this project's own geometry. As with the full jacket, it shows
+no character, object or scene of the story.
 
 Layout rules for all directions:
 
@@ -122,7 +148,6 @@ Layout rules for all directions:
 
 ## Open items
 
-- The pick of the jacket direction.
 - No proof copy exists. Margins, type size and the colors of the jacket need a
   look at one printed volume before the other nine are ordered.
 - The page counts of the Worm volumes are estimates until the interiors are

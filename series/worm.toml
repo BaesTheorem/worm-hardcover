@@ -86,6 +86,8 @@ words = 166000
 
 [jacket]
 theme = "murmuration"
+# The mark of the flock: "facet" (small solids with flat faces) or "stroke".
+mark = "facet"
 linen = "black"
 foil = "white"
 # The back flap. The jacket has no summary and no words from the story.

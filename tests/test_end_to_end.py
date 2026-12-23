@@ -65,6 +65,19 @@ def test_jackets_pass_their_checks(built, theme):
     assert "FAIL" not in result.stdout
 
 
+def test_facet_jackets_pass_their_checks_and_the_shelf_has_three_pictures(built):
+    result = run("build-jacket", "fixture", "--mark", "facet", "--offline")
+    assert result.returncode == 0, result.stdout
+    assert "with the mark 'facet'" in result.stdout
+    assert result.stdout.count("ok  ") == 10
+    folder = ROOT / "build/fixture/jackets/murmuration-facet"
+    assert (folder / "jackets.json").exists()
+    result = run("shelf", "fixture", "--mark", "facet")
+    assert result.returncode == 0, result.stdout
+    for name in ("shelf.png", "fronts.png", "detail.png"):
+        assert (folder / name).stat().st_size > 1000, name
+
+
 def test_ink_check_fails_when_type_leaves_the_live_area(built, tmp_path):
     """The control for the jacket check: make the live areas too small, and
     the same type must fail."""

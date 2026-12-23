@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import colorsys
+import math
+import random
+import re
 import shutil
 import subprocess
 
@@ -37,14 +40,26 @@ def test_live_boxes_are_inside_the_trim():
         assert geo.trim_y[0] < y0 < y1 < geo.trim_y[1]
 
 
+def hsv_hue(rgb) -> float:
+    return colorsys.rgb_to_hsv(*[max(0.0, min(1.0, c)) for c in rgb])[0] * 360
+
+
 def test_no_volume_color_is_yellow():
     """The ramps go around the yellow part of the color circle."""
     for theme in ("murmuration", "sector"):
         for number in range(1, 11):
             colors = jacket.palette(theme, number, 10)
             rgb = colors["accent"] if theme == "murmuration" else colors["ground"]
-            hue = colorsys.rgb_to_hsv(*[max(0.0, min(1.0, c)) for c in rgb])[0] * 360
-            assert not 40 <= hue <= 75, (theme, number, round(hue))
+            assert not 40 <= hsv_hue(rgb) <= 75, (theme, number, round(hsv_hue(rgb)))
+
+
+def test_no_fragment_color_is_yellow():
+    """The fragments of a volume take colors to each side of its own color."""
+    for number in range(1, 11):
+        colors = jacket.accent_set(number, 10)
+        assert jacket.palette("murmuration", number, 10)["accent"] in colors
+        for rgb in colors:
+            assert not 40 <= hsv_hue(rgb) <= 75, (number, round(hsv_hue(rgb)))
 
 
 def test_color_helpers_round_trip():
@@ -124,3 +139,127 @@ def test_jacket_tex_has_no_art_in_the_type_only_file():
         assert "includegraphics" in with_art
         assert "includegraphics" not in type_only
         assert "Kindling" in type_only and "Fixture Serial" in type_only
+
+
+# ---------------------------------------------------------------- facet mark
+def area(points) -> float:
+    """The area of a polygon. It is positive when the corners go
+    counter-clockwise, which is how a face that points at the viewer goes."""
+    return sum(points[i][0] * points[(i + 1) % len(points)][1]
+               - points[(i + 1) % len(points)][0] * points[i][1]
+               for i in range(len(points))) / 2
+
+
+def test_fragment_faces_cover_its_outline():
+    """The faces that point at the viewer fill the outline and nothing more:
+    no hole shows the ground, and no face hangs out of the outline."""
+    rng = random.Random(11)
+    for _ in range(3000):
+        length = rng.uniform(2.4, 30.0)
+        outline, faces = jacket.fragment(rng, length, rng.uniform(-math.pi, math.pi))
+        assert len(outline) >= 3 and faces
+        assert all(area(corners) > 0 for corners, _, _ in faces)
+        covered = sum(area(corners) for corners, _, _ in faces)
+        assert covered == pytest.approx(area(outline), rel=1e-6)
+        assert all(0.0 <= light <= 1.0 and 0.0 <= glint <= 1.0 for _, light, glint in faces)
+        reach = max(math.hypot(x, y) for x, y in outline)
+        assert reach <= jacket.REACH * length
+
+
+def test_fragment_faces_take_different_tones():
+    """A fragment is not a flat shape: the light gives its faces different
+    tones. One fragment in a great number can have equal faces by chance."""
+    rng = random.Random(12)
+    flat = 0
+    for _ in range(2000):
+        _, faces = jacket.fragment(rng, 10.0, 0.0)
+        lights = [light for _, light, _ in faces]
+        flat += max(lights) - min(lights) < 0.05
+    assert flat < 40
+
+
+def polygons(canvas: Canvas) -> list[list[tuple[float, float]]]:
+    """The corners of each filled polygon of a canvas."""
+    found = []
+    for op in canvas.ops:
+        if op.endswith(" f") and " m " in op:
+            numbers = [float(v) for v in re.findall(r"-?\d+\.\d+", op)]
+            found.append(list(zip(numbers[0::2], numbers[1::2], strict=True)))
+    return found
+
+
+def corners_inside(canvas: Canvas, boxes) -> int:
+    count = 0
+    for corners in polygons(canvas):
+        for x, y in corners:
+            count += any(x0 + 0.01 < x < x1 - 0.01 and y0 + 0.01 < y < y1 - 0.01
+                         for x0, y0, x1, y1 in boxes)
+    return count
+
+
+def facet_art(number: int, keep_out=None) -> tuple[Canvas, list]:
+    geo = jacket.geometry_from_spine(101.0)
+    colors = jacket.palette("murmuration", number, 10)
+    plan = jacket.spine_plan("murmuration", geo, number, 10, False)
+    boxes = jacket.keep_out_boxes(geo, plan, 5)
+    art = jacket.art_facets(geo, number, 10, colors, 300.0,
+                            boxes if keep_out is None else keep_out)
+    return art, boxes
+
+
+def test_facet_art_leaves_the_type_clear():
+    art, boxes = facet_art(4)
+    assert len(polygons(art)) > 20000
+    assert corners_inside(art, boxes) == 0
+
+
+def test_facet_art_without_the_boxes_goes_under_the_type():
+    """The control for the test above: with no boxes to keep clear, fragments
+    are in the places of the type, and the count sees them."""
+    art, boxes = facet_art(4, keep_out=[])
+    assert corners_inside(art, boxes) > 100
+
+
+@pytest.mark.parametrize("mark", jacket.MARKS)
+def test_art_is_the_same_on_each_run(mark):
+    """A jacket of a set can be built again alone: its art does not change."""
+    geo = jacket.geometry_from_spine(101.0)
+    colors = jacket.palette("murmuration", 3, 10)
+    plan = jacket.spine_plan("murmuration", geo, 3, 10, False)
+    first = jacket.make_art("murmuration", geo, 3, 10, colors, 200.0, plan, 3, mark)
+    second = jacket.make_art("murmuration", geo, 3, 10, colors, 200.0, plan, 3, mark)
+    assert first.ops == second.ops
+    other = jacket.make_art("murmuration", geo, 4, 10, colors, 200.0, plan, 3, mark)
+    assert first.ops != other.ops
+
+
+def test_the_two_marks_draw_different_art():
+    geo = jacket.geometry_from_spine(101.0)
+    colors = jacket.palette("murmuration", 1, 10)
+    plan = jacket.spine_plan("murmuration", geo, 1, 10, False)
+    stroke = jacket.make_art("murmuration", geo, 1, 10, colors, 0.0, plan, 5, "stroke")
+    facet = jacket.make_art("murmuration", geo, 1, 10, colors, 0.0, plan, 5, "facet")
+    assert not polygons(stroke)                 # strokes are lines
+    assert polygons(facet)
+
+
+def test_unknown_mark_is_refused():
+    geo = jacket.geometry_from_spine(101.0)
+    colors = jacket.palette("murmuration", 1, 10)
+    plan = jacket.spine_plan("murmuration", geo, 1, 10, False)
+    with pytest.raises(ValueError):
+        jacket.make_art("murmuration", geo, 1, 10, colors, 0.0, plan, 5, "dots")
+
+
+def test_variant_names():
+    assert jacket.variant_name("murmuration", "stroke") == "murmuration"
+    assert jacket.variant_name("murmuration", "facet") == "murmuration-facet"
+    assert jacket.variant_name("monolith", "facet") == "monolith"
+
+
+def test_flock_focus_is_on_the_front_cover():
+    geo = jacket.geometry_from_spine(101.0)
+    for number in range(1, len(jacket.FLIGHTS) + 1):
+        x, y = jacket.flock_focus(geo.front, geo.height, number)
+        assert geo.front_live[0] < x < geo.front_live[1], number
+        assert geo.live_y[0] + 100 < y < geo.live_y[1] - 100, number

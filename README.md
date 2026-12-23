@@ -9,7 +9,7 @@ This repository holds the design and the build tool. One file,
 not here: it comes from an EPUB that you supply. The tool also works for other
 long books that you have as an EPUB.
 
-![Ten spines on a shelf](docs/shelf-murmuration.png)
+![Ten spines on a shelf](docs/shelf-murmuration-facet.png)
 
 ## The text
 
@@ -42,7 +42,7 @@ This project has no connection to the author.
 | `bin/build <series>` | One interior PDF for each volume, checked against Lulu's limits |
 | `bin/check-text <series>` | A count that shows each PDF has the same letters and digits as the source |
 | `bin/build-jacket <series>` | One dust jacket PDF for each volume, at the size of Lulu's template |
-| `bin/shelf <series>` | Pictures of all spines side by side, and of all front covers |
+| `bin/shelf <series>` | Pictures of all spines side by side, of all front covers, and of one cover close up |
 | `bin/spread <series> --page P` | A picture of two facing pages |
 | `bin/price <series>` | Lulu's print cost for each volume |
 | `bin/fetch-demo`, `bin/make-fixture` | The two test books |
@@ -102,7 +102,8 @@ set.
 
 `bin/build worm --size 11/14/37` sets a different type size, leading and
 number of lines. `bin/build-jacket worm --theme monolith` uses a different
-jacket design. `--guides` draws the trim lines, the folds and the live areas.
+jacket design, and `--mark stroke` uses the other mark of the murmuration
+design. `--guides` draws the trim lines, the folds and the live areas.
 
 ## The design
 
@@ -117,7 +118,8 @@ The contents list shows the chapters of each arc in columns.
 ![Two pages of text](docs/spread-text.png)
 ![The contents list](docs/spread-contents.png)
 
-There are three jacket designs. Each one is built for all ten volumes.
+There are three jacket designs. Each one is built for all ten volumes. The
+Worm set uses Murmuration with the facet mark.
 
 ### Murmuration (the default)
 
@@ -125,7 +127,19 @@ A dark ground, one color for each volume, and a flight path made of small
 marks. A band of the same marks crosses all ten spines. The picture at the top
 of this file shows the spines.
 
-![Murmuration fronts](docs/fronts-murmuration.png)
+The design has two marks. With `facet`, each mark is a small solid with flat
+faces, a splinter, and one light gives each face its tone. Most of the
+fragments are 1 to 2 mm long. Four in each hundred are 3 to 10 mm long.
+
+![Murmuration fronts with the facet mark](docs/fronts-murmuration-facet.png)
+
+This piece of the first cover is 3.2 in wide:
+
+![A piece of one cover](docs/detail-murmuration-facet.png)
+
+With `stroke`, each mark is a short line:
+
+![Murmuration fronts with the stroke mark](docs/fronts-murmuration.png)
 
 ### Monolith
 
@@ -145,7 +159,12 @@ sectors full.
 
 ### A full jacket
 
-This is the jacket of the second demonstration volume, flat, with the lines of
+This is the jacket of the first Worm volume, flat. The spine has the width of
+an estimated page count.
+
+![The jacket of volume I](docs/jacket-flat-facet.png)
+
+This is the jacket of the second demonstration volume, with the lines of
 Lulu's template drawn on it:
 
 ![A jacket with guides](docs/jacket-guides.png)
@@ -190,10 +209,12 @@ Results on the test books (2026-12-23):
 | `demo` | 3 | 458, 478, 376 | 2,018,428 | all checks pass |
 | `fixture` | 2 | 68, 72 | 110,279 | all checks pass |
 
-`pytest` runs 43 tests. The slow ones build the fixture from its EPUB to
+`pytest` runs 55 tests. The slow ones build the fixture from its EPUB to
 checked PDFs and jackets, and they include the two controls: a missing page
 must fail the text check, and type outside a live area must fail the jacket
-check. `pytest -m "not slow"` runs the 35 fast tests.
+check. `pytest -m "not slow"` runs the 46 fast tests. The tests of the facet
+mark show that the faces of a fragment fill its outline. They also show that
+no fragment is in a position that the type uses.
 
 ## Lulu
 

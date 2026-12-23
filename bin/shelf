@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Show the set as it will stand on a shelf.
 
-    bin/shelf <series> [--theme NAME]
+    bin/shelf <series> [--theme NAME] [--mark NAME] [--detail N]
 
-The script reads the jackets that bin/build-jacket wrote and makes two
-pictures in build/<series>/jackets/<theme>/:
+The script reads the jackets that bin/build-jacket wrote and makes three
+pictures in the folder of those jackets (build/<series>/jackets/<theme>/, or
+.../murmuration-facet/ for the facet mark):
 
     shelf.png    the spines of all volumes side by side, at true proportions
     fronts.png   the front covers of all volumes in rows of five
+    detail.png   a piece of one front cover, 3.2 in wide, large on the screen
 
-The pictures show each spine and each front cover as cut at the trim lines.
-Use them to judge the set as a whole: the spine of one volume looks different
-when nine more stand next to it.
+The shelf and the fronts show each spine and each front cover as cut at the
+trim lines. Use them to judge the set as a whole: the spine of one volume
+looks different when nine more stand next to it. The detail shows the marks
+of the art where the flock is dense. --detail N takes it from volume N
+(default: the first volume that has a jacket).
 """
 from __future__ import annotations
 
@@ -84,14 +88,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("series")
     parser.add_argument("--theme", choices=jacket.THEMES)
+    parser.add_argument("--mark", choices=jacket.MARKS)
+    parser.add_argument("--detail", type=int, metavar="N")
     args = parser.parse_args()
     series = seriesmod.load(args.series)
     theme = args.theme or series.jacket.get("theme", "murmuration")
-    folder = ROOT / "build" / series.name / "jackets" / theme
+    mark = args.mark or series.jacket.get("mark", "stroke")
+    if mark not in jacket.MARKS:
+        print(f"Unknown mark '{mark}'. The marks are: {', '.join(jacket.MARKS)}")
+        return 2
+    variant = jacket.variant_name(theme, mark)
+    folder = ROOT / "build" / series.name / "jackets" / variant
     index_path = folder / "jackets.json"
     if not index_path.exists():
-        print(f"No jackets in the theme '{theme}'. Run: bin/build-jacket {series.name} "
-              f"--theme {theme}")
+        print(f"No jackets in '{variant}'. Run: bin/build-jacket {series.name} "
+              f"--theme {theme}" + (f" --mark {mark}" if variant != theme else ""))
         return 2
     index = json.loads(index_path.read_text())
     numbers = sorted(int(n) for n in index)
@@ -130,10 +141,27 @@ def main() -> int:
                           margin + (rows - 1 - row) * (tall + pad)))
     fronts = render(folder, "fronts", 2 * margin + columns * wide + (columns - 1) * pad,
                     2 * margin + rows * tall + (rows - 1) * pad, body, 2000)
-    if shelf is None or fronts is None:
+
+    # ---- a close look at one front cover
+    shown = args.detail if args.detail in numbers else numbers[0]
+    entry = index[str(shown)]
+    a, b = entry["front"]
+    y0, y1 = entry["trim_y"]
+    wide_d, tall_d = 230.0, 160.0
+    if theme == "murmuration":
+        cx, cy = jacket.flock_focus((a, b), entry.get("height_pt", y1 + 18.0), shown)
+    else:
+        cx, cy = (a + b) / 2, (y0 + y1) / 2
+    left = min(max(cx - wide_d / 2, a), b - wide_d)
+    low = min(max(cy - tall_d / 2, y0), y1 - tall_d)
+    detail = render(folder, "detail", wide_d, tall_d,
+                    [piece(ROOT / entry["pdf"], (left, low, left + wide_d, low + tall_d), 0, 0)],
+                    1800)
+    if shelf is None or fronts is None or detail is None:
         return 1
     print(shelf.relative_to(ROOT))
     print(fronts.relative_to(ROOT))
+    print(detail.relative_to(ROOT))
     return 0
 
 

@@ -21,6 +21,7 @@ TEMPLATE_URL = ("https://api.lulu.com/cover/api/v1/template/?binding_type=LW&mod
                 "&interior_height=9&interior_width=6&num_pages={pages}"
                 "&pages_per_inch=444&target=print&theme=lulu2")
 THEMES = ("murmuration", "monolith", "sector")
+MARKS = ("stroke", "facet")          # the two marks of the murmuration theme
 WHITE = hex_rgb("F3F3EF")
 BLACK = hex_rgb("101113")
 
@@ -176,20 +177,39 @@ FLIGHTS = [(1, 1, 1.20, 0.30, 0.20), (1, 2, 0.00, 0.31, 0.19), (2, 1, 0.50, 0.30
            (4, 3, 1.40, 0.30, 0.21), (5, 2, 0.80, 0.31, 0.20), (4, 5, 0.45, 0.30, 0.20)]
 
 
+def _flight_point(flight: tuple, cx: float, cy: float, rx: float, ry: float, t: float
+                  ) -> tuple[float, float, float, float, float]:
+    """A point of a flight path, the direction of flight there, and the width
+    of the flock there in points."""
+    a, b, phase, _, _ = flight
+    x = cx + rx * math.sin(a * t + phase)
+    y = cy + ry * math.sin(b * t)
+    dx = rx * a * math.cos(a * t + phase)
+    dy = ry * b * math.cos(b * t)
+    norm = math.hypot(dx, dy) or 1.0
+    spread = 5.0 + 20.0 * (0.5 + 0.5 * math.sin(3 * t + phase * 4)) ** 2
+    return x, y, dx / norm, dy / norm, spread
+
+
+def flock_focus(front: tuple[float, float], height: float, number: int
+                ) -> tuple[float, float]:
+    """The point on the front cover where the flock of a volume is the most
+    narrow and thus the most dense: the place for a close look at the marks."""
+    flight = FLIGHTS[(number - 1) % len(FLIGHTS)]
+    t = (-math.pi / 2 - 4 * flight[2]) / 3
+    x, y, _, _, _ = _flight_point(flight, (front[0] + front[1]) / 2, height * 0.50,
+                                  (front[1] - front[0]) * flight[3], height * flight[4], t)
+    return x, y
+
+
 def _flock(canvas: Canvas, rng: random.Random, cx: float, cy: float, rx: float, ry: float,
            flight: tuple, count: int, colors: dict[str, RGB], scale: float,
            keep_out: list[tuple[float, float, float, float]]) -> None:
-    a, b, phase, _, _ = flight
     ground, accent, ink = colors["ground"], colors["accent"], colors["ink"]
     for _ in range(count):
         t = rng.uniform(0, 2 * math.pi)
-        x = cx + rx * math.sin(a * t + phase)
-        y = cy + ry * math.sin(b * t)
-        dx = rx * a * math.cos(a * t + phase)
-        dy = ry * b * math.cos(b * t)
-        norm = math.hypot(dx, dy) or 1.0
-        tx, ty = dx / norm, dy / norm
-        sigma = scale * (5.0 + 20.0 * (0.5 + 0.5 * math.sin(3 * t + phase * 4)) ** 2)
+        x, y, tx, ty, spread = _flight_point(flight, cx, cy, rx, ry, t)
+        sigma = scale * spread
         off = rng.gauss(0, sigma)
         along = rng.gauss(0, sigma * 0.5)
         x += -ty * off + tx * along
@@ -263,6 +283,225 @@ def art_murmuration(geo: Geometry, number: int, count: int, colors: dict[str, RG
         hx, hy = math.cos(angle) * length / 2, math.sin(angle) * length / 2
         canvas.line(x - hx, y - hy, x + hx, y + hy, mix(ground, accent, tone),
                     rng.uniform(0.5, 0.85))
+    canvas.clip_end()
+    return canvas
+
+
+# ---------------------------------------------------------------- facet mark
+# The facet mark is a small solid: a long double pyramid on a girdle of four
+# points, turned in space and seen from the front. One light at the upper left
+# gives each face that points at the viewer its tone, and a face that points
+# between the light and the viewer shines.
+Vector = tuple[float, float, float]
+Point = tuple[float, float]
+
+
+def _unit(v: Vector) -> Vector:
+    norm = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) or 1.0
+    return (v[0] / norm, v[1] / norm, v[2] / norm)
+
+
+LIGHT = _unit((-0.50, 0.62, 0.60))
+HALF = _unit((LIGHT[0], LIGHT[1], LIGHT[2] + 1.0))
+AMBIENT = 0.36          # the tone of a face that the light does not touch
+GAIN = 1.12
+REACH = 0.85            # the tip of a fragment is at most this part of its length away
+GLINT_POWER = 70
+
+
+def _hull(points: list[Point]) -> list[Point]:
+    """The convex outline of a set of points, counter-clockwise."""
+    ordered = sorted(set(points))
+    if len(ordered) < 3:
+        return ordered
+
+    def chain(sequence: list[Point]) -> list[Point]:
+        out: list[Point] = []
+        for p in sequence:
+            while len(out) >= 2 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                     - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out
+
+    lower, upper = chain(ordered), chain(ordered[::-1])
+    return lower[:-1] + upper[:-1]
+
+
+def fragment(rng: random.Random, length: float, yaw: float
+             ) -> tuple[list[Point], list[tuple[list[Point], float, float]]]:
+    """One fragment with its center at the origin and its long axis at the
+    angle `yaw` in the page. Returns the outline, and each face that points at
+    the viewer as (corners, light, glint). `light` and `glint` are 0 to 1."""
+    split = rng.uniform(0.16, 0.40)              # the girdle is nearer to the blunt end
+    wide = length * rng.uniform(0.09, 0.18)
+    deep = wide * rng.uniform(0.5, 1.0)
+    lean = length * 0.04
+    tip: Vector = (length * (1.0 - split), 0.0, 0.0)
+    tail: Vector = (-length * split, 0.0, 0.0)
+    girdle: list[Vector] = [
+        (rng.gauss(0, lean), wide * rng.uniform(0.7, 1.3), 0.0),
+        (rng.gauss(0, lean), 0.0, deep * rng.uniform(0.7, 1.3)),
+        (rng.gauss(0, lean), -wide * rng.uniform(0.7, 1.3), 0.0),
+        (rng.gauss(0, lean), 0.0, -deep * rng.uniform(0.7, 1.3))]
+    roll = rng.uniform(0, 2 * math.pi)
+    pitch = max(-1.0, min(1.0, rng.gauss(0, 0.42)))
+    cr, sr = math.cos(roll), math.sin(roll)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cw, sw = math.cos(yaw), math.sin(yaw)
+
+    def turn(p: Vector) -> Vector:
+        x, y, z = p
+        y, z = y * cr - z * sr, y * sr + z * cr      # roll, around the long axis
+        x, z = x * cp + z * sp, -x * sp + z * cp     # pitch, out of the page
+        x, y = x * cw - y * sw, x * sw + y * cw      # yaw, in the page
+        return (x, y, z)
+
+    tip, tail = turn(tip), turn(tail)
+    girdle = [turn(p) for p in girdle]
+    faces = []
+    for i in range(4):
+        a, b = girdle[i], girdle[(i + 1) % 4]
+        for p, q, r in ((tip, a, b), (tail, b, a)):
+            u = (q[0] - p[0], q[1] - p[1], q[2] - p[2])
+            v = (r[0] - p[0], r[1] - p[1], r[2] - p[2])
+            normal = _unit((u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                            u[0] * v[1] - u[1] * v[0]))
+            if normal[2] <= 0:
+                continue                             # the face points away
+            light = max(0.0, normal[0] * LIGHT[0] + normal[1] * LIGHT[1] + normal[2] * LIGHT[2])
+            shine = max(0.0, normal[0] * HALF[0] + normal[1] * HALF[1] + normal[2] * HALF[2])
+            faces.append(([(p[0], p[1]), (q[0], q[1]), (r[0], r[1])], light,
+                          shine ** GLINT_POWER))
+    outline = _hull([(p[0], p[1]) for p in (tip, tail, *girdle)])
+    return outline, faces
+
+
+def _draw_fragment(canvas: Canvas, x: float, y: float, outline: list[Point],
+                   faces: list[tuple[list[Point], float, float]], tone: float,
+                   ground: RGB, accent: RGB, ink: RGB) -> None:
+    """Paint one fragment. The outline goes down first in the tone of the
+    darkest face, so that no ground shows where two faces meet."""
+    if not faces or len(outline) < 3:
+        return
+    shades = []
+    for corners, light, glint in faces:
+        level = min(1.0, GAIN * tone * (AMBIENT + (1.0 - AMBIENT) * light ** 0.75))
+        color = mix(ground, accent, level)
+        if glint > 0.03:
+            color = mix(color, ink, min(0.9, 1.3 * glint) * min(1.0, tone))
+        shades.append((level, color, corners))
+    canvas.polygon([(x + px, y + py) for px, py in outline], min(shades)[1])
+    for _, color, corners in shades:
+        canvas.polygon([(x + px, y + py) for px, py in corners], color)
+
+
+def accent_set(number: int, count: int) -> list[RGB]:
+    """The color of a volume with small steps of hue to each side. A fragment
+    takes one of them: the flock keeps the color of its volume, with the play
+    of color that a cut stone has."""
+    hue = volume_hue("murmuration", number, count)
+    return [oklch(0.80, 0.12, hue + step) for step in (-18, -12, -6, 0, 0, 6, 12, 18)]
+
+
+def _inside(x: float, y: float, reach: float,
+            boxes: list[tuple[float, float, float, float]]) -> bool:
+    return any(x0 - reach <= x <= x1 + reach and y0 - reach <= y <= y1 + reach
+               for x0, y0, x1, y1 in boxes)
+
+
+def _facet_flock(canvas: Canvas, rng: random.Random, cx: float, cy: float, rx: float,
+                 ry: float, flight: tuple, count: int, colors: dict[str, RGB],
+                 accents: list[RGB], scale: float, large_share: float,
+                 keep_out: list[tuple[float, float, float, float]]) -> None:
+    """A flock of fragments on the flight path of a volume. Most fragments are
+    small. A small share is large and sits near the middle of the path: these
+    are the near ones, and they are painted last."""
+    ground, ink = colors["ground"], colors["ink"]
+    marks = []
+    for _ in range(count):
+        t = rng.uniform(0, 2 * math.pi)
+        x, y, tx, ty, spread = _flight_point(flight, cx, cy, rx, ry, t)
+        sigma = scale * spread
+        large = rng.random() < large_share
+        if large:
+            length = scale * 8.0 * 3.8 ** (rng.random() ** 1.5)       # 8 to 30 pt
+            off = rng.gauss(0, max(sigma * 0.55, 7.0 * scale))
+        else:
+            length = scale * rng.uniform(2.6, 6.2)
+            off = rng.gauss(0, sigma)
+        along = rng.gauss(0, sigma * 0.5)
+        x += -ty * off + tx * along
+        y += tx * off + ty * along
+        yaw = math.atan2(ty, tx) + rng.gauss(0, 0.30)
+        depth = math.exp(-abs(off) / (1.6 * sigma))
+        tone = 0.30 + 0.70 * depth * rng.uniform(0.7, 1.0)
+        if large:
+            tone = max(tone, rng.uniform(0.78, 1.0))
+        accent = rng.choice(accents)
+        outline, faces = fragment(rng, length, yaw)
+        if _inside(x, y, length * REACH, keep_out):
+            continue
+        marks.append((length, x, y, outline, faces, tone, accent))
+    marks.sort(key=lambda mark: mark[0])
+    for _, x, y, outline, faces, tone, accent in marks:
+        _draw_fragment(canvas, x, y, outline, faces, tone, ground, accent, ink)
+
+
+def art_facets(geo: Geometry, number: int, count: int, colors: dict[str, RGB],
+               shelf_offset: float,
+               keep_out: list[tuple[float, float, float, float]]) -> Canvas:
+    """The murmuration with the facet mark: the same flight paths and the same
+    band through the spines, made of fragments."""
+    canvas = Canvas(geo.width, geo.height)
+    rng = random.Random(3000 + number)
+    ground, ink = colors["ground"], colors["ink"]
+    accents = accent_set(number, count)
+    canvas.rect(0, 0, geo.width, geo.height, ground)
+    flight = FLIGHTS[(number - 1) % len(FLIGHTS)]
+    front_w = geo.front[1] - geo.front[0]
+    cx = (geo.front[0] + geo.front[1]) / 2
+    cy = geo.height * 0.50
+    # a thin drift of small fragments over the whole jacket
+    for _ in range(int(geo.width * 1.1)):
+        x, y = rng.uniform(0, geo.width), rng.uniform(0, geo.height)
+        yaw = math.sin(x / 90 + number) + math.cos(y / 70) + rng.gauss(0, 0.3)
+        length = rng.uniform(2.4, 4.6)
+        outline, faces = fragment(rng, length, yaw)
+        tone = rng.uniform(0.16, 0.40)
+        if _inside(x, y, length * REACH, keep_out):
+            continue
+        _draw_fragment(canvas, x, y, outline, faces, tone, ground, rng.choice(accents), ink)
+    canvas.clip_begin(geo.front[0], 0, geo.width - geo.front[0], geo.height)
+    _facet_flock(canvas, rng, cx, cy, front_w * flight[3], geo.height * flight[4], flight,
+                 7600, colors, accents, 1.0, 0.04, keep_out)
+    canvas.clip_end()
+    # a small echo of the figure on the back
+    bx = (geo.back[0] + geo.back[1]) / 2
+    canvas.clip_begin(0, 0, geo.spine[0], geo.height)
+    _facet_flock(canvas, rng, bx, geo.height * 0.70, front_w * flight[3] * 0.42,
+                 geo.height * flight[4] * 0.42, flight, 1400, colors, accents, 0.62, 0.02,
+                 keep_out)
+    canvas.clip_end()
+    # the band that runs through all the spines of the set
+    canvas.clip_begin(geo.spine[0], 0, geo.spine_width, geo.height)
+    marks = []
+    for _ in range(int(geo.spine_width * 10)):
+        x = rng.uniform(geo.spine[0] - 4, geo.spine[1] + 4)
+        base, slope = shelf_wave(shelf_offset + (x - geo.spine[0]), geo.height)
+        large = rng.random() < 0.03
+        off = rng.gauss(0, 7 if large else 13)
+        y = base + off
+        yaw = math.atan(slope) + rng.gauss(0, 0.3)
+        length = rng.uniform(7.0, 13.0) if large else rng.uniform(2.6, 5.6)
+        tone = 0.34 + 0.66 * math.exp(-abs(off) / 16) * rng.uniform(0.7, 1.0)
+        outline, faces = fragment(rng, length, yaw)
+        if _inside(x, y, length * REACH, keep_out):
+            continue
+        marks.append((length, x, y, outline, faces, tone, rng.choice(accents)))
+    marks.sort(key=lambda mark: mark[0])
+    for _, x, y, outline, faces, tone, accent in marks:
+        _draw_fragment(canvas, x, y, outline, faces, tone, ground, accent, ink)
     canvas.clip_end()
     return canvas
 
@@ -632,11 +871,18 @@ def jacket_tex(theme: str, geo: Geometry, text: JacketText, colors: dict[str, RG
                        "guides": guide_lines}
 
 
+def variant_name(theme: str, mark: str) -> str:
+    """The name of the folder for the jackets of a theme and a mark."""
+    return f"{theme}-{mark}" if theme == "murmuration" and mark != "stroke" else theme
+
+
 def make_art(theme: str, geo: Geometry, number: int, count: int, colors: dict[str, RGB],
-             shelf_offset: float, plan: dict, parts: int) -> Canvas:
+             shelf_offset: float, plan: dict, parts: int, mark: str = "stroke") -> Canvas:
+    if mark not in MARKS:
+        raise ValueError(f"unknown mark: {mark}")
     if theme == "murmuration":
-        return art_murmuration(geo, number, count, colors, shelf_offset,
-                               keep_out_boxes(geo, plan, parts))
+        draw = art_facets if mark == "facet" else art_murmuration
+        return draw(geo, number, count, colors, shelf_offset, keep_out_boxes(geo, plan, parts))
     if theme == "monolith":
         return art_monolith(geo, number, count, colors)
     if theme == "sector":
